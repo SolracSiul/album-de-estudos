@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Álbum de estudos</title>
+<meta name="theme-color" content="#ffc52e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='2' width='24' height='28' rx='3' fill='%23fff' stroke='%23201a17' stroke-width='2'/%3E%3Ccircle cx='16' cy='14' r='7' fill='%23d5301f'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--ouro:#ffc52e;--ouro2:#f0ae08;--ink:#201a17;--verm:#d5301f;--titulo:'Bowlby One','Arial Black',sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--ouro);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+h1,h2{font-family:var(--titulo);font-weight:400;line-height:1.05;margin:0}
+.tudo{max-width:1320px;margin:auto;padding:28px max(16px,3vw) 72px}
+
+/* topo */
+header{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,340px);gap:24px 48px;align-items:end;margin-bottom:36px}
+h1{font-size:clamp(34px,5vw,52px);margin-bottom:18px}
+form{display:flex;gap:8px}
+form input{flex:1;height:54px;padding:0 16px;border:2px solid var(--ink);border-radius:6px;background:#fff}
+.b{min-height:48px;padding:0 20px;border:2px solid var(--ink);border-radius:6px;background:var(--ink);color:#fff;font-weight:800;white-space:nowrap;flex:none}
+.b:hover{background:var(--verm)}
+.b:active{transform:translateY(2px)}
+.b.claro{background:transparent;color:var(--ink)}
+.b.claro:hover{background:#fff}
+.posto{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.posto strong{font:400 24px/1.1 var(--titulo)}
+.barra{height:18px;border:2px solid var(--ink);border-radius:4px;background:#fff;margin:8px 0 6px;overflow:hidden}
+.barra i{display:block;height:100%;width:0;background:var(--verm);transition:width .6s cubic-bezier(.2,.9,.3,1)}
+.posto+.barra+p{margin:0;font-size:15px}
+
+/* mesa: soltas + álbum */
+main{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:32px;align-items:start}
+.soltas{position:sticky;top:16px;max-height:calc(100dvh - 32px);overflow-y:auto;padding:14px;margin:-14px;border-radius:10px}
+.soltas h2,.cab h2{font-size:20px}
+.soltas h2{margin-bottom:14px}
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:16px 14px}
+.soltas .fig:nth-child(odd){rotate:-1.6deg}
+.soltas .fig:nth-child(even){rotate:1.3deg}
+.dica{margin:0;max-width:34ch}
+.cab{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.pag{background:var(--c);color:#fff;border-radius:10px;padding:18px 20px 22px;margin-bottom:20px;position:relative;box-shadow:0 6px 0 rgb(80 45 0/.25)}
+.pag header{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.pag header input{flex:1;height:46px;border:0;border-bottom:2px solid transparent;background:none;color:#fff;font:400 24px/1.1 var(--titulo);padding:0;text-overflow:ellipsis}
+.pag header input::placeholder{color:rgb(255 255 255/.75)}
+.pag header input:hover,.pag header input:focus{border-color:#fff;outline:0}
+.conta{flex:none;font-weight:800}
+.pag.cheia .conta{background:var(--ouro);color:var(--ink);padding:4px 12px;border-radius:4px;rotate:-3deg}
+.x{flex:none;width:44px;height:44px;border:0;border-radius:6px;background:none;display:grid;place-items:center}
+.x:hover{background:rgb(0 0 0/.18)}
+.x svg{width:18px;height:18px;stroke:currentColor;stroke-width:3;stroke-linecap:round}
+.pag :focus-visible{outline-color:#fff}
+.alvo{box-shadow:0 0 0 4px var(--ink)}
+.soltas.alvo{background:var(--ouro2)}
+.vaga{border:2px dashed rgb(255 255 255/.6);border-radius:6px;min-height:190px;display:grid;place-items:center;text-align:center;padding:12px;font-size:15px}
+.lugar{border-radius:6px;min-height:190px;background:rgb(0 0 0/.22)}
+.nada{border:3px dashed var(--ink);border-radius:10px;padding:clamp(28px,6vw,72px) 24px;text-align:center}
+.leque{display:flex;justify-content:center;margin-bottom:26px}
+.leque .arte{width:104px;border:6px solid #fff;border-radius:6px;box-shadow:0 5px 12px rgb(60 30 0/.25);rotate:-9deg;translate:14px 6px}
+.leque .arte+.arte{rotate:0deg;translate:0 -4px;z-index:1}
+.leque .arte+.arte+.arte{rotate:9deg;translate:-14px 6px;z-index:0}
+.leque .num{display:none}
+.nada h2{font-size:26px;margin-bottom:8px}
+.nada p{margin:0 auto 20px;max-width:44ch}
+
+/* figurinha */
+.fig{position:relative;display:flex;flex-direction:column;width:100%;padding:7px;border:0;border-radius:6px;background:#fff;color:var(--ink);text-align:left;box-shadow:0 2px 0 rgb(60 30 0/.28),0 5px 12px rgb(60 30 0/.16);touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;transition:translate .15s}
+.fig:hover{translate:0 -4px}
+.arte{position:relative;aspect-ratio:1/1;overflow:hidden;border-radius:3px}
+.arte svg{display:block;width:100%;height:100%}
+.fig b{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-weight:800;font-size:15px;line-height:1.2;min-height:3.6em;margin:8px 2px 2px;overflow-wrap:anywhere}
+.num{position:absolute;z-index:1;left:0;top:0;background:#fff;padding:1px 8px 3px 2px;border-radius:0 0 6px;font:400 14px/1.2 var(--titulo)}
+.fig:not(.ok) .arte svg,.opaca svg{filter:grayscale(1) contrast(.45) brightness(1.35)}
+.ok .arte::after{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgb(255 255 255/.75) 45%,rgb(255 240 150/.45) 52%,transparent 66%);background-size:260% 100%;background-position:75% 0;transition:background-position .7s}
+.fig.ok:hover .arte::after{background-position:10% 0}
+.fig.sai{opacity:.25}
+.fig.voa{position:fixed;z-index:9;pointer-events:none;margin:0;rotate:5deg;scale:1.06;cursor:grabbing;box-shadow:0 18px 30px rgb(60 30 0/.4);transition:none}
+.fig.nova{animation:cai .4s cubic-bezier(.2,1.5,.5,1)}
+@keyframes cai{from{scale:1.35;opacity:0}}
+body.arrasta{cursor:grabbing}
+
+/* janela */
+dialog{width:min(860px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:10px;padding:0;background:#fff;color:var(--ink);overflow:auto}
+dialog::backdrop{background:rgb(50 25 0/.65)}
+dialog[open]{animation:sobe .25s ease-out}
+@keyframes sobe{from{translate:0 30px;opacity:0}}
+.jan{display:grid;grid-template-columns:240px minmax(0,1fr)}
+.lado{background:var(--ouro);padding:28px 24px}
+.lado .arte{border:8px solid #fff;border-radius:6px;box-shadow:0 5px 14px rgb(60 30 0/.25);rotate:-2deg}
+.lado p{margin:20px 0 0;font-size:15px}
+.corpo{padding:20px 24px 24px;display:flex;flex-direction:column;gap:14px}
+.corpo .topo{display:flex;gap:8px;align-items:start}
+#nome{flex:1;border:0;border-bottom:2px solid transparent;background:none;font-size:22px;font-weight:800;line-height:1.25;padding:8px 0;resize:none;field-sizing:content}
+#nome:hover,#nome:focus{border-color:var(--ink);outline:0}
+.corpo label{font-weight:800;display:grid;gap:6px}
+#texto{font-weight:400;line-height:1.55;min-height:min(260px,34dvh);padding:14px;border:2px solid var(--ink);border-radius:6px;resize:vertical;background:#fff}
+#grupo{font-weight:400;height:46px;padding:0 10px;border:2px solid var(--ink);border-radius:6px;background:#fff;width:100%}
+.acoes{display:flex;flex-wrap:wrap;gap:8px}
+.acoes .fora{margin-left:auto;border-color:transparent;color:var(--verm)}
+.acoes .fora:hover{background:#fbe3df}
+
+#aviso{position:fixed;left:50%;bottom:20px;translate:-50% 0;display:flex;align-items:center;gap:14px;background:var(--ink);color:#fff;border-radius:6px;padding:10px 12px 10px 18px;width:max-content;max-width:calc(100vw - 32px);z-index:8}
+#aviso[hidden]{display:none}
+#aviso button{flex:none;min-height:44px;border:0;background:none;color:var(--ouro);font-weight:800}
+.conf{position:fixed;z-index:20;width:12px;height:16px;border-radius:2px;pointer-events:none}
+
+@media(max-width:820px){
+  .tudo{padding-top:20px}
+  .tudo>header{grid-template-columns:minmax(0,1fr);margin-bottom:28px}
+  main{grid-template-columns:minmax(0,1fr)}
+  .soltas{position:static;max-height:none;overflow:visible}
+  .pag{padding:14px 14px 18px}
+  .pag header input,.nada h2{font-size:20px}
+}
+@media(max-width:620px){
+  .jan{grid-template-columns:minmax(0,1fr)}
+  .lado{display:flex;align-items:center;gap:16px;padding:14px 20px}
+  .lado .arte{width:72px;flex:none;border-width:4px}
+  .lado .num{display:none}
+  .lado p{margin:0}
+  .corpo{padding:12px 16px 18px}
+}
+@media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="tudo">
+  <header>
+    <div>
+      <h1>Álbum de estudos</h1>
+      <form id="novo">
+        <input id="topico" aria-label="Novo tópico" placeholder="Tópico difícil" maxlength="140" autocomplete="off" required>
+        <button class="b">Adicionar</button>
+      </form>
+    </div>
+    <div>
+      <div class="posto"><strong id="posto"></strong><span id="total"></span></div>
+      <div class="barra"><i id="barra"></i></div>
+      <p id="falta"></p>
+    </div>
+  </header>
+  <main>
+    <section class="soltas" data-lista="">
+      <h2>Figurinhas soltas</h2>
+      <div class="grade" id="soltas"></div>
+      <p class="dica" id="dica"></p>
+    </section>
+    <section>
+      <div class="cab"><h2>Páginas do álbum</h2><button class="b claro" id="novoGrupo">Novo grupo</button></div>
+      <div id="paginas"></div>
+    </section>
+  </main>
+</div>
+
+<dialog id="janela" aria-label="Explicação do tópico">
+  <div class="jan">
+    <div class="lado"><div class="arte" id="arte"></div><p id="estado"></p></div>
+    <div class="corpo">
+      <div class="topo">
+        <textarea id="nome" rows="1" maxlength="140" aria-label="Nome do tópico"></textarea>
+        <button class="x" id="fechaX" aria-label="Fechar"><svg viewBox="0 0 18 18"><path d="M3 3l12 12M15 3L3 15"/></svg></button>
+      </div>
+      <label>Explique com as suas palavras
+        <textarea id="texto" placeholder="Como você explicaria isso para alguém que nunca viu o assunto?"></textarea>
+      </label>
+      <label>Grupo <select id="grupo"></select></label>
+      <div class="acoes">
+        <button class="b" id="salva">Salvar explicação</button>
+        <button class="b claro" id="fecha">Fechar</button>
+        <button class="b claro fora" id="exclui">Excluir</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+<div id="aviso" role="status" hidden><span></span><button>Desfazer</button></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const CHAVE = 'album-de-estudos';
+const CORES = ['#d5301f', '#1d4ed0', '#0a7a4b', '#c22a6b', '#0b6c7e', '#6a3d2a'];
+const POSTOS = [[0, 'Reserva'], [3, 'Titular'], [8, 'Camisa 10'], [15, 'Capitão'], [25, 'Craque'], [40, 'Lenda']];
+const calmo = matchMedia('(prefers-reduced-motion:reduce)');
+
+/* ---------- dados (ficam no navegador) ---------- */
+const vazio = () => ({ n: 1, grupos: [], topicos: [] });
+const le = () => { try { return JSON.parse(localStorage.getItem(CHAVE)) || vazio(); } catch { return vazio(); } };
+let d = le(), aberto = null;
+const grava = () => {
+  try { localStorage.setItem(CHAVE, JSON.stringify(d)); }
+  catch { avisa('Não consegui salvar neste navegador.'); }
+};
+const feitas = () => d.topicos.filter(t => t.feito).length;
+const nivel = q => POSTOS.findLastIndex(p => q >= p[0]);
+
+/* ---------- desenho das figurinhas ---------- */
+const TRIOS = [['#d5301f', '#ffc52e', '#fff'], ['#1d4ed0', '#ff8f6b', '#fff3c4'], ['#0a7a4b', '#ffd95a', '#e8442e'],
+  ['#f08cb4', '#c22a6b', '#fff'], ['#0b6c7e', '#8fe0d2', '#ffc52e'], ['#ff8a1f', '#1d3f9e', '#fff']];
+const gira = (q, f) => Array.from({ length: q }, (_, i) => `<g transform="rotate(${i * 360 / q} 50 50)">${f}</g>`).join('');
+const MOTIVOS = [
+  (b, c) => gira(12, `<path d="M50 50L42-30H58Z" fill="${b}"/>`) + `<circle cx="50" cy="50" r="21" fill="${c}"/><circle cx="50" cy="50" r="11" fill="${b}"/>`,
+  (b, c) => [0, 1, 2, 3].map(i => `<path d="M-10 ${42 + i * 17}q15-16 30 0t30 0 30 0 30 0V110H-10Z" fill="${i % 2 ? c : b}"/>`).join('') + `<circle cx="68" cy="22" r="12" fill="${c}"/>`,
+  (b, c) => gira(8, `<ellipse cx="50" cy="25" rx="11" ry="21" fill="${b}"/>`) + `<circle cx="50" cy="50" r="13" fill="${c}"/>`,
+  (b, c) => `<path d="M50 14L84 26V52Q82 78 50 92Q18 78 16 52V26Z" fill="${b}"/><path d="M50 14V92Q18 78 16 52V26Z" fill="${c}"/><circle cx="50" cy="50" r="13" fill="${b}"/><path d="M50 37A13 13 0 0 1 50 63Z" fill="${c}"/>`,
+  (b, c) => [44, 33, 22, 11].map((r, i) => `<circle cx="50" cy="100" r="${r * 2}" fill="${i % 2 ? c : b}"/>`).join('') + `<circle cx="22" cy="17" r="7" fill="${c}"/>`,
+  (b, c) => `<path d="M50 10L61 38L91 39L67 57L76 87L50 69L24 87L33 57L9 39L39 38Z" fill="${b}"/><path d="M50 10L61 38L91 39L67 57L76 87L50 69Z" fill="${c}"/>`,
+  (b, c) => `<path d="M0 100L34 30L68 100Z" fill="${b}"/><path d="M34 30L68 100H34Z" fill="${c}"/><path d="M46 100L72 50L104 100Z" fill="${b}"/><circle cx="74" cy="24" r="12" fill="${c}"/>`
+];
+const arte = n => {
+  const [a, b, c] = TRIOS[n % TRIOS.length];
+  return `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${a}"/>${MOTIVOS[n % MOTIVOS.length](b, c)}</svg><span class="num">${n}</span>`;
+};
+
+/* ---------- tela ---------- */
+const fig = t => `<button class="fig${t.feito ? ' ok' : ''}" data-id="${t.id}" aria-label="${esc(t.nome)}, ${t.feito ? 'explicado' : 'falta explicar'}"><span class="arte">${arte(t.n)}</span><b>${esc(t.nome)}</b></button>`;
+const da = g => d.topicos.filter(t => t.g === g);
+
+function mostra(nova) {
+  const soltas = da('');
+  $('soltas').innerHTML = soltas.map(fig).join('');
+  $('dica').hidden = soltas.length > 0;
+  $('dica').textContent = d.topicos.length
+    ? 'Tudo organizado. O próximo tópico que você adicionar aparece aqui.'
+    : 'Adicione um tópico ali em cima e ele vira uma figurinha. Clique nela para escrever a sua explicação: quando você salva, ela ganha cor.';
+  $('paginas').innerHTML = d.grupos.map(g => {
+    const ts = da(g.id), ok = ts.filter(t => t.feito).length, cheia = ts.length && ok === ts.length;
+    return `<section class="pag${cheia ? ' cheia' : ''}" data-lista="${g.id}" style="--c:${CORES[g.cor % CORES.length]}">
+      <header><input value="${esc(g.titulo)}" aria-label="Título do grupo" placeholder="Título do grupo" maxlength="60">
+      <span class="conta">${cheia ? 'Completa!' : `${ok} de ${ts.length}`}</span>
+      <button class="x" data-apaga="${g.id}" aria-label="Excluir grupo ${esc(g.titulo)}"><svg viewBox="0 0 18 18"><path d="M3 3l12 12M15 3L3 15"/></svg></button></header>
+      <div class="grade">${ts.map(fig).join('')}<div class="vaga">Arraste uma figurinha para cá</div></div></section>`;
+  }).join('') || `<div class="nada"><div class="leque">${[3, 6, 1].map(n => `<div class="arte">${arte(n)}</div>`).join('')}</div><h2>O álbum ainda não tem páginas</h2><p>Cada grupo é uma página com título. Crie uma e arraste as figurinhas para dentro.</p><button class="b" data-cria>Criar primeiro grupo</button></div>`;
+
+  const q = feitas(), i = nivel(q), prox = POSTOS[i + 1];
+  $('posto').textContent = POSTOS[i][1];
+  $('total').textContent = `${q} de ${d.topicos.length} explicadas`;
+  $('barra').style.width = prox ? `${(q - POSTOS[i][0]) / (prox[0] - POSTOS[i][0]) * 100}%` : '100%';
+  $('falta').textContent = prox ? `${prox[0] - q === 1 ? 'Falta 1 explicação' : `Faltam ${prox[0] - q} explicações`} para virar ${prox[1]}` : 'Você chegou ao topo do álbum.';
+  if (nova) document.querySelector(`.fig[data-id="${nova}"]`)?.classList.add('nova');
+}
+
+/* ---------- avisos e festa ---------- */
+let relogio;
+function avisa(txt, antes) {
+  const a = $('aviso');
+  a.firstElementChild.textContent = txt;
+  a.lastElementChild.hidden = !antes;
+  a.lastElementChild.onclick = () => { d = JSON.parse(antes); grava(); mostra(); a.hidden = true; };
+  a.hidden = false;
+  clearTimeout(relogio);
+  relogio = setTimeout(() => a.hidden = true, antes ? 8000 : 4000);
+}
+function festa(qtd) {
+  if (calmo.matches) return;
+  for (let i = 0; i < qtd; i++) {
+    const p = document.createElement('i');
+    p.className = 'conf';
+    p.style.cssText = `left:${Math.random() * 100}vw;top:-20px;background:${[...CORES, '#fff'][i % 7]}`;
+    document.body.append(p);
+    p.animate([{ transform: 'none' }, { transform: `translate(${Math.random() * 160 - 80}px,110vh) rotate(${Math.random() * 900}deg)` }],
+      { duration: 1500 + Math.random() * 1300, delay: Math.random() * 300, easing: 'cubic-bezier(.3,.2,.7,1)', fill: 'both' }).onfinish = () => p.remove();
+  }
+}
+
+/* ---------- tópicos e grupos ---------- */
+$('novo').onsubmit = e => {
+  e.preventDefault();
+  const nome = $('topico').value.trim();
+  if (!nome) return;
+  const t = { id: crypto.randomUUID(), n: d.n++, nome, texto: '', feito: false, g: '' };
+  d.topicos.unshift(t);
+  $('topico').value = '';
+  grava(); mostra(t.id);
+};
+function criaGrupo() {
+  const g = { id: crypto.randomUUID(), titulo: '', cor: d.grupos.length ? d.grupos[0].cor + 1 : 0 };
+  d.grupos.unshift(g);
+  grava(); mostra();
+  document.querySelector(`[data-lista="${g.id}"] input`).focus();
+}
+$('novoGrupo').onclick = criaGrupo;
+$('paginas').addEventListener('input', e => {
+  d.grupos.find(g => g.id === e.target.closest('.pag').dataset.lista).titulo = e.target.value;
+  grava();
+});
+$('paginas').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
+$('paginas').addEventListener('click', e => {
+  if (e.target.closest('[data-cria]')) return criaGrupo();
+  const id = e.target.closest('[data-apaga]')?.dataset.apaga;
+  if (!id) return;
+  const antes = JSON.stringify(d);
+  d.grupos = d.grupos.filter(g => g.id !== id);
+  d.topicos.forEach(t => { if (t.g === id) t.g = ''; });
+  grava(); mostra();
+  avisa('Grupo excluído. As figurinhas voltaram para as soltas.', antes);
+});
+
+/* ---------- janela da explicação ---------- */
+function abre(id) {
+  const t = aberto = d.topicos.find(t => t.id === id);
+  $('arte').innerHTML = arte(t.n);
+  $('arte').classList.toggle('opaca', !t.feito);
+  $('estado').textContent = t.feito ? 'Explicada. Releia e melhore quando quiser.' : 'Escreva a sua explicação para dar cor a esta figurinha.';
+  $('nome').value = t.nome;
+  $('texto').value = t.texto;
+  $('grupo').innerHTML = '<option value="">Figurinhas soltas</option>' + d.grupos.map(g => `<option value="${g.id}">${esc(g.titulo || 'Grupo sem título')}</option>`).join('');
+  $('grupo').value = t.g;
+  $('janela').showModal();
+  $('texto').focus();
+}
+/* o que foi digitado é guardado na hora: fechar nunca perde texto */
+$('texto').oninput = () => { aberto.texto = $('texto').value; if (!aberto.texto.trim()) aberto.feito = false; grava(); };
+$('nome').oninput = () => { aberto.nome = $('nome').value.replace(/\s+/g, ' ').trim() || aberto.nome; grava(); };
+$('nome').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('texto').focus(); } };
+$('grupo').onchange = () => { aberto.g = $('grupo').value; grava(); };
+$('texto').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('salva').click(); };
+$('salva').onclick = () => {
+  const t = aberto;
+  if (!t.texto.trim()) { $('estado').textContent = 'Escreva pelo menos uma frase antes de salvar.'; return $('texto').focus(); }
+  const primeira = !t.feito, antes = nivel(feitas());
+  t.feito = true;
+  grava(); $('janela').close();
+  if (!primeira) return;
+  const agora = nivel(feitas()), g = d.grupos.find(g => g.id === t.g);
+  if (agora > antes) { festa(90); avisa(`Subiu de posto: agora você é ${POSTOS[agora][1]}!`); }
+  else if (g && da(g.id).every(t => t.feito)) { festa(90); avisa(`Página completa: ${g.titulo || 'grupo sem título'}!`); }
+  else festa(24);
+};
+$('fecha').onclick = $('fechaX').onclick = () => $('janela').close();
+$('janela').onmousedown = e => { if (e.target === $('janela')) $('janela').close(); };
+$('janela').onclose = () => {
+  const id = aberto?.id;
+  aberto = null;
+  mostra(id);
+  document.querySelector(`.fig[data-id="${id}"]`)?.focus();
+};
+$('exclui').onclick = () => {
+  const antes = JSON.stringify(d);
+  d.topicos = d.topicos.filter(t => t !== aberto);
+  grava(); $('janela').close();
+  avisa('Tópico excluído.', antes);
+};
+
+/* ---------- arrastar e soltar (mouse: arraste; toque: segure e arraste) ---------- */
+let a = null, ignoraClique = false;
+const lugar = document.createElement('div');
+lugar.className = 'lugar';
+
+function comeca() {
+  const r = a.el.getBoundingClientRect();
+  a.voa = a.el.cloneNode(true);
+  a.voa.classList.remove('nova');
+  a.voa.classList.add('voa');
+  a.voa.style.width = r.width + 'px';
+  a.dx = a.x - r.left; a.dy = a.y - r.top;
+  document.body.append(a.voa);
+  document.body.classList.add('arrasta');
+  a.el.classList.add('sai');
+  navigator.vibrate?.(15);
+  move(); a.raf = requestAnimationFrame(rola);
+}
+function move() {
+  a.voa.style.left = a.x - a.dx + 'px';
+  a.voa.style.top = a.y - a.dy + 'px';
+  const lista = document.elementFromPoint(a.x, a.y)?.closest('[data-lista]');
+  if (lista !== a.lista) { a.lista?.classList.remove('alvo'); lista?.classList.add('alvo'); a.lista = lista; }
+  if (!lista) return lugar.remove();
+  const grade = lista.querySelector('.grade');
+  const antes = [...grade.querySelectorAll('.fig')].find(f => {
+    if (f === a.el) return false;
+    const r = f.getBoundingClientRect();
+    return a.y < r.top || (a.y < r.bottom && a.x < r.left + r.width / 2);
+  }) || grade.querySelector('.vaga');
+  a.antes = antes?.dataset.id;
+  if (lugar.parentNode !== grade || lugar.nextSibling !== (antes || null)) grade.insertBefore(lugar, antes || null);
+}
+/* perto da borda da tela, a página rola sozinha */
+function rola() {
+  if (!a?.voa) return;
+  const v = a.y < 70 ? a.y - 70 : a.y > innerHeight - 70 ? a.y - innerHeight + 70 : 0;
+  if (v) { scrollBy(0, v / 5); move(); }
+  a.raf = requestAnimationFrame(rola);
+}
+function solta(vale) {
+  if (!a) return;
+  clearTimeout(a.espera);
+  const { el, voa, lista, antes, raf } = a;
+  a = null;
+  if (!voa) return;
+  cancelAnimationFrame(raf);
+  voa.remove(); lugar.remove();
+  document.body.classList.remove('arrasta');
+  lista?.classList.remove('alvo');
+  el.classList.remove('sai');
+  ignoraClique = true;
+  setTimeout(() => ignoraClique = false, 50);
+  if (!vale || !lista) return;
+  const t = d.topicos.find(t => t.id === el.dataset.id);
+  d.topicos = d.topicos.filter(o => o !== t);
+  const mudou = t.g !== lista.dataset.lista;
+  t.g = lista.dataset.lista;
+  const i = d.topicos.findIndex(o => o.id === antes);
+  d.topicos.splice(i < 0 ? d.topicos.length : i, 0, t);
+  grava(); mostra(t.id);
+  if (mudou && t.g && t.feito && da(t.g).length > 1 && da(t.g).every(t => t.feito)) festa(50);
+}
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.fig');
+  if (!el || e.button || a) return;
+  a = { el, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, id: e.pointerId, toque: e.pointerType === 'touch' };
+  if (a.toque) a.espera = setTimeout(comeca, 260);
+});
+document.addEventListener('pointermove', e => {
+  if (!a || e.pointerId !== a.id) return;
+  a.x = e.clientX; a.y = e.clientY;
+  if (a.voa) return move();
+  if (Math.hypot(a.x - a.x0, a.y - a.y0) < 7) return;
+  if (a.toque) solta(false); else comeca();
+});
+document.addEventListener('pointerup', e => { if (e.pointerId === a?.id) solta(true); });
+document.addEventListener('pointercancel', e => { if (e.pointerId === a?.id) solta(false); });
+document.addEventListener('touchmove', e => { if (a?.voa) e.preventDefault(); }, { passive: false });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && a) solta(false); });
+document.addEventListener('contextmenu', e => { if (e.target.closest('.fig') && a) e.preventDefault(); });
+document.addEventListener('dragstart', e => e.preventDefault());
+document.addEventListener('click', e => {
+  const f = e.target.closest('.fig');
+  if (f && !ignoraClique) abre(f.dataset.id);
+});
+
+/* outra aba aberta: acompanha as mudanças */
+addEventListener('storage', e => { if (e.key === CHAVE && !aberto && !a) { d = le(); mostra(); } });
+mostra();
+}
+</script>
+</body>
+</html>
