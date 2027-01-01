@@ -103,7 +103,7 @@ let sinc = null, acesso = null, etag = null, remoto = null, estado = '', rodando
 const soma = async t => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)));
 const passa = async (dados, fluxo) => new Uint8Array(await new Response(new Blob([dados]).stream().pipeThrough(fluxo)).arrayBuffer());
 const leCodigo = t => {
-  const m = t.replace(/\s/g, '').match(/([a-z0-9-]+\.hstgr\.cloud)\/([\w-]{43})$/);
+  const m = t.replace(/\s/g, '').match(/((?:[a-z0-9-]+\.)+hstgr\.cloud)\/([\w-]{43})$/);
   return m && { host: m[1], segredo: m[2] };
 };
 async function prepara() {

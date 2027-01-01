@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 ORIGEM = os.environ.get("ALBUM_ORIGEM", "https://solracsiul.github.io")
+ESCUTA = os.environ.get("ALBUM_ESCUTA", "127.0.0.1")
 PORTA = int(os.environ.get("ALBUM_PORTA", "8787"))
 ARQUIVO = Path(os.environ.get("STATE_DIRECTORY", ".")) / "album.bin"
 CHAVE = Path(os.environ.get("ALBUM_CHAVE", "/etc/album/chave.sha256")).read_text().strip()
@@ -125,4 +126,4 @@ class Album(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    HTTPServer(("127.0.0.1", PORTA), Album).serve_forever()
+    HTTPServer((ESCUTA, PORTA), Album).serve_forever()

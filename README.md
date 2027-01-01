@@ -17,15 +17,15 @@ Se o álbum estiver conectado a um servidor, uma cópia cifrada também vai para
 
 ## Servidor
 
-`servidor/servidor.py` usa só a biblioteca padrão do Python e guarda um arquivo. Fica atrás do nginx, com HTTPS e limite de requisições. Memória máxima: 64 MB. Para instalar ou atualizar em uma VPS Ubuntu da Hostinger:
+`servidor/servidor.py` usa só a biblioteca padrão do Python e guarda um arquivo. Fica atrás do nginx, com HTTPS e limite de requisições, ou atrás de um Caddy em Docker que já exista na máquina. Memória máxima: 64 MB. Para instalar ou atualizar em uma VPS Ubuntu da Hostinger:
 
 ```
 curl -fsSL https://raw.githubusercontent.com/SolracSiul/album-de-estudos/main/servidor/instalar.sh | sudo bash -s -- NOME.hstgr.cloud
 ```
 
-O instalador não altera nada se outro programa já usar as portas 80 ou 443. Para trocar o código de acesso, acrescente `--novo-codigo` no fim; cada aparelho precisa conectar de novo.
+Se um Caddy em Docker já usar as portas 80 e 443, o instalador acrescenta um trecho marcado no fim do Caddyfile dele, com o endereço `album.NOME.hstgr.cloud`, confere que os outros sites ficam idênticos e recarrega sem reiniciar. Se for outro programa, ele para sem alterar nada. Para trocar o código de acesso, acrescente `--novo-codigo` no fim; cada aparelho precisa conectar de novo.
 
-Para remover: `systemctl disable --now album && rm /etc/nginx/sites-enabled/album && systemctl reload nginx`.
+Para remover: no Caddy, apague do Caddyfile o trecho entre as marcas `album-de-estudos`, recarregue e rode `systemctl disable --now album`. No nginx, `systemctl disable --now album && rm /etc/nginx/sites-enabled/album && systemctl reload nginx`.
 
 ## Segurança da página
 
