@@ -748,7 +748,8 @@ const nomeDo = k => d.grupos.find(g => g.id === k)?.titulo || 'Sem título';
 function vizinho(q) {
   const gs = d.grupos.map(g => g.id).filter(id => da(id).some(t => t.feito));
   if (st.k === 'hoje') return q > 0 ? gs.find(id => da(id).some(t => t.feito && !vistaHoje(t))) || gs[0] : undefined;
-  return gs[gs.indexOf(st.k) + q];
+  const i = gs.indexOf(st.k) + q;
+  return i < 0 ? 'hoje' : gs[i];
 }
 function passaPara(i) {
   if (!st) return;
@@ -799,7 +800,7 @@ function acabou() {
   para(calmo.matches);
 }
 function anda(q) {
-  if (!st) return;
+  if (!st || st.troca) return;
   const i = st.i + q, k = vizinho(q);
   if (i < 0 && k) return void abreAnel(k, 'fim');
   if (i > st.ids.length && !(k && abreAnel(k))) return $('stories').close();
@@ -818,23 +819,57 @@ $('stories').onkeydown = e => {
   if (e.key === 'ArrowRight') anda(1);
   if (e.key === 'ArrowLeft') anda(-1);
 };
-/* toque na direita avança, na esquerda volta; segurar pausa; puxar para baixo fecha; rolar o texto pausa */
+/* toque na direita avança, na esquerda volta; arrastar para o lado troca de grupo; segurar pausa; puxar para baixo fecha; rolar o texto pausa */
 let dedo = null, toque = false;
-$('stCarta').onpointerdown = e => { if (!e.button) { dedo = { x: e.clientX, y: e.clientY, h: Date.now(), topo: $('stCarta').scrollTop, parado: st.parado }; st.anim?.pause(); } };
-$('stCarta').onpointerup = e => {
+$('stCarta').onpointerdown = e => { if (!e.button && st && !st.troca) { dedo = { x: e.clientX, y: e.clientY, h: Date.now(), topo: $('stCarta').scrollTop, parado: st.parado }; st.anim?.pause(); } };
+const palco = document.querySelector('.st');
+$('stCarta').onpointermove = e => {
   if (!dedo || !st) return;
-  const { x, y, h, parado } = dedo;
+  const dx = e.clientX - dedo.x, dy = e.clientY - dedo.y;
+  if (!dedo.lado) {
+    if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    dedo.lado = true; puxao = null;
+    $('stCarta').setPointerCapture(e.pointerId);
+  }
+  /* sem grupo antes, a tela resiste ao dedo */
+  palco.style.transform = `translateX(${dx < 0 || vizinho(-1) ? dx : dx * .25}px)`;
+};
+/* termina o gesto: a tela sai por um lado e o outro grupo entra pelo outro */
+async function desliza(q) {
+  const s = st, k = vizinho(q), dura = calmo.matches ? 0 : 170, largo = innerWidth, de = palco.style.transform || 'none';
+  palco.style.transform = '';
+  if (!k && q < 0) { palco.animate([{ transform: de }, { transform: 'none' }], { duration: dura, easing: 'ease-out' }); return false; }
+  s.troca = true;
+  await palco.animate([{ transform: de }, { transform: `translateX(${-q * largo}px)` }], { duration: dura, easing: 'ease-in' }).finished;
+  if (st !== s) return true;
+  if (!k || !abreAnel(k)) { $('stories').close(); return true; }
+  palco.animate([{ transform: `translateX(${q * largo}px)` }, { transform: 'none' }], { duration: dura * 1.3, easing: 'ease-out' });
+  return true;
+}
+$('stCarta').onpointerup = async e => {
+  if (!dedo || !st) return;
+  const { x, y, h, parado, lado } = dedo;
   dedo = null;
+  if (lado) {
+    const dx = e.clientX - x, vai = Math.abs(dx) > innerWidth * .25 || (Math.abs(dx) > 40 && Math.abs(dx) / (Date.now() - h) > .4);
+    if (vai && await desliza(dx < 0 ? 1 : -1)) return;
+    palco.style.transform = '';
+    return para(parado);
+  }
   toque = Date.now() - h < 300 && Math.hypot(e.clientX - x, e.clientY - y) < 10;
   para(parado);
 };
-$('stCarta').onclick = e => {
+/* no toque, resolve no touchend e cancela o clique, para ele não cair no que está embaixo quando a tela fecha */
+const toca = (e, x) => {
   if (!toque || !st) return;
   toque = false;
+  e.preventDefault();
   const r = $('stCarta').getBoundingClientRect();
-  anda(e.clientX < r.left + r.width * .3 ? -1 : 1);
+  anda(x < r.left + r.width * .3 ? -1 : 1);
 };
-$('stCarta').onpointercancel = () => { const p = dedo?.parado; dedo = null; if (st) para(p); };
+$('stCarta').addEventListener('touchend', e => toca(e, e.changedTouches[0].clientX), { passive: false });
+$('stCarta').onclick = e => toca(e, e.clientX);
+$('stCarta').onpointercancel = () => { const p = dedo?.parado; dedo = null; palco.style.transform = ''; if (st) para(p); };
 $('stCarta').onscroll = () => { if ($('stCarta').scrollTop > 4 && st && !st.parado) para(true); };
 let puxao = null;
 $('stories').addEventListener('touchstart', e => { puxao = $('stCarta').scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
