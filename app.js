@@ -703,29 +703,40 @@ function mostraStories() {
   $('ritmo').hidden = !vale;
   $('ritmo').textContent = vale ? `${r.seq} ${r.seq === 1 ? 'dia' : 'dias seguidos'} de revisão` : '';
 }
-let st = null; /* { ids, i, anim, parado } */
+let st = null; /* { k, ids, i, anim, parado, faltava } */
 $('aneis').onclick = e => {
   const k = e.target.closest('[data-story]')?.dataset.story;
-  if (!k) return;
+  if (k && !abreAnel(k)) mostra();
+};
+/* abre um círculo; sem posição, começa na primeira ainda não vista hoje */
+function abreAnel(k, onde) {
   const { resto, vistas } = doDia();
   const ts = k === 'hoje' ? (resto.length ? resto : vistas) : da(k).filter(t => t.feito);
-  if (!ts.length) return mostra();
-  const nova = ts.findIndex(t => !vistaHoje(t));
-  st = { ids: ts.map(t => t.id), i: 0, faltava: resto.length > 0 };
-  $('stNome').textContent = k === 'hoje' ? 'Hoje' : d.grupos.find(g => g.id === k)?.titulo || 'Sem título';
+  if (!ts.length) return false;
+  st?.anim?.cancel();
+  st = { k, ids: ts.map(t => t.id), i: 0, faltava: resto.length > 0 };
+  $('stNome').textContent = k === 'hoje' ? 'Hoje' : nomeDo(k);
   $('segs').innerHTML = ts.map(() => '<i><b></b></i>').join('');
-  $('stories').showModal();
-  passaPara(Math.max(0, nova));
-};
+  if (!$('stories').open) $('stories').showModal();
+  passaPara(onde === 'fim' ? ts.length - 1 : Math.max(0, ts.findIndex(t => !vistaHoje(t))));
+  return true;
+}
+const nomeDo = k => d.grupos.find(g => g.id === k)?.titulo || 'Sem título';
+/* vizinho na ordem do álbum; depois de "Hoje" vem o primeiro grupo que ainda tem figurinha não vista */
+function vizinho(q) {
+  const gs = d.grupos.map(g => g.id).filter(id => da(id).some(t => t.feito));
+  if (st.k === 'hoje') return q > 0 ? gs.find(id => da(id).some(t => t.feito && !vistaHoje(t))) : undefined;
+  return gs[gs.indexOf(st.k) + q];
+}
 function passaPara(i) {
   if (!st) return;
   st.anim?.cancel();
   const fim = i >= st.ids.length;
   st.i = i = Math.max(0, i);
   [...$('segs').children].forEach((s, k) => s.classList.toggle('cheio', k < i));
-  $('stArte').hidden = $('stEdita').hidden = $('stPausa').hidden = fim;
-  $('stCarta').classList.toggle('fim', fim);
   if (fim) return acabou();
+  $('stArte').hidden = $('stEdita').hidden = $('stPausa').hidden = false;
+  $('stCarta').classList.remove('fim');
   const t = d.topicos.find(t => t.id === st.ids[i]);
   if (!t) return passaPara(i + 1);
   $('stArte').innerHTML = arte(t.n);
@@ -747,17 +758,31 @@ function para(sim) {
   if (sim) st.anim.pause(); else st.anim.play();
   $('stPausa').textContent = sim ? 'Continuar' : 'Pausar';
 }
+/* fim de um grupo: segue direto para o próximo; só para na festa do dia e depois do último */
 function acabou() {
-  const completou = st.faltava && !doDia().resto.length, r = d.ritmo;
+  const completou = st.faltava && !doDia().resto.length, r = d.ritmo, k = vizinho(1);
+  st.faltava = false; st.anim = null;
+  if (!completou && k) return abreAnel(k);
   if (completou && r?.dia !== hoje()) d.ritmo = { dia: hoje(), seq: r?.dia === hoje(Date.now() - 864e5) ? r.seq + 1 : 1 };
   const seq = d.ritmo?.seq || 1;
+  $('stArte').hidden = $('stEdita').hidden = $('stPausa').hidden = true;
+  $('stCarta').classList.add('fim');
+  $('stCarta').scrollTop = 0;
   $('stTitulo').textContent = completou ? 'Revisão de hoje feita!' : 'Você viu todas!';
-  $('stTexto').textContent = completou ? `${seq === 1 ? 'Primeiro dia da sequência.' : `${seq} dias seguidos.`} Amanhã tem outras figurinhas esperando.` : 'Toque para voltar ao álbum.';
-  st.anim = null;
+  $('stTexto').textContent = (completou ? (seq === 1 ? 'Primeiro dia da sequência.' : `${seq} dias seguidos.`) + (k ? ` A seguir: ${nomeDo(k)}.` : ' Amanhã tem mais.') : 'Toque para voltar ao álbum.');
   if (completou) festa(70, $('stories'));
-  st.faltava = false;
+  if (!k) return;
+  st.anim = $('stCarta').animate([{ opacity: 1 }, { opacity: 1 }], { duration: 3500 });
+  st.anim.onfinish = () => anda(1);
+  para(calmo.matches);
 }
-const anda = q => { if (st.i + q > st.ids.length) $('stories').close(); else passaPara(st.i + q); };
+function anda(q) {
+  if (!st) return;
+  const i = st.i + q, k = vizinho(q);
+  if (i < 0 && k) return void abreAnel(k, 'fim');
+  if (i > st.ids.length && !(k && abreAnel(k))) return $('stories').close();
+  if (i <= st.ids.length) passaPara(i);
+}
 $('stories').onclose = () => {
   st?.anim?.cancel(); st = null;
   persiste(); agenda(); mostra();
