@@ -12,8 +12,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icone-180.png">
 <meta name="apple-mobile-web-app-title" content="Álbum">
-<link rel="stylesheet" href="style.css?v=4">
-<script src="app.js?v=9" defer></script>
+<link rel="stylesheet" href="style.css?v=5">
+<script src="app.js?v=10" defer></script>
 </head>
 <body>
 <section id="tranca">
@@ -61,6 +61,10 @@
     </div>
   </header>
   <nav id="aneis" aria-label="Stories para revisar" hidden></nav>
+  <section id="anki" hidden>
+    <div><h2>Modo Anki</h2><p id="ankiQuantas"></p></div>
+    <button class="b" id="abreAnki">Estudar</button>
+  </section>
   <main>
     <section class="soltas" data-lista="">
       <h2>Figurinhas soltas</h2>
@@ -95,6 +99,7 @@
       <label>Explique com as suas palavras
         <textarea id="texto" placeholder="Como você explicaria isso para alguém que nunca viu o assunto?"></textarea>
       </label>
+      <button class="liga" id="lacuna" type="button">Esconder trecho no modo Anki</button>
       <label>Grupo <select id="grupo"></select></label>
       <div class="acoes">
         <button class="b" id="salva">Salvar explicação</button>
@@ -102,6 +107,14 @@
         <button class="b claro fora" id="exclui">Excluir</button>
       </div>
     </div>
+  </div>
+</dialog>
+<dialog id="estudo" aria-labelledby="esTitulo">
+  <div class="es">
+    <div class="esTopo"><button id="esVolta" data-ac="baralhos">Voltar</button><h2 id="esTitulo"></h2><div id="esConta" class="conta3"></div><button class="x" id="esFecha" aria-label="Fechar"><svg viewBox="0 0 18 18"><path d="M3 3l12 12M15 3L3 15"/></svg></button></div>
+    <p id="esRecado" role="status" hidden></p>
+    <div id="esCorpo" tabindex="-1"></div>
+    <div id="esPe"></div>
   </div>
 </dialog>
 <dialog id="stories" aria-label="Stories">

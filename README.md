@@ -7,6 +7,7 @@ Site estático (HTML, CSS e JavaScript puros, sem dependências) para estudar os
 - Crie grupos com título e arraste as figurinhas para dentro (no celular, segure e arraste).
 
 - **Stories:** os círculos no topo passam as figurinhas explicadas em tela cheia. "Hoje" traz até 10 por dia, começando pelas que você não vê há mais tempo.
+- **Modo Anki:** repetição espaçada com as regras clássicas do Anki (SM-2): passos de 1 e 10 minutos, quatro notas, limite diário, desfazer, adiar, suspender, lacunas `{{assim}}`, treino livre e estatísticas. Grupos são os baralhos. O progresso sincroniza separado do texto.
 - **Exportar e importar JSON:** o arquivo traz grupos, figurinhas e explicações. Ao importar, as figurinhas são atualizadas pelo `id`; o que não estiver no arquivo continua no álbum, e o que você editou depois de exportar não é sobrescrito.
 
 ## Onde ficam as anotações

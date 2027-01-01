@@ -81,19 +81,28 @@ function junta(aqui, la) {
   const grupos = une('grupos', 'mog', (x, y) => maior(x, y, 'm'));
   const topicos = une('topicos', 'mot', (x, y) => {
     const { nome, texto, feito, mt } = maior(x, y, 'mt');
-    return { ...maior(x, y, 'm'), nome, texto, feito, mt, v: Math.max(x.v || 0, y.v || 0) };
+    return { ...maior(x, y, 'm'), nome, texto, feito, mt, v: Math.max(x.v || 0, y.v || 0), s: maior({ u: x.s?.u, s: x.s }, { u: y.s?.u, s: y.s }, 'u').s };
   });
   for (const t of topicos) if (t.g && !grupos.some(g => g.id === t.g)) t.g = '';
   for (const id in fora) if (topicos.some(t => t.id === id) || grupos.some(g => g.id === id)) delete fora[id];
+  const anki = (aqui.anki?.m || 0) > (la.anki?.m || 0) ? aqui.anki : la.anki || aqui.anki;
+  /* cada aparelho soma na sua linha do dia, então juntar é ficar com a maior contagem de cada linha */
+  let diario;
+  for (const [dia, linhas] of [...Object.entries(aqui.diario || {}), ...Object.entries(la.diario || {})]) {
+    const x = ((diario ??= {})[dia] ??= {});
+    for (const [ap, n] of Object.entries(linhas)) x[ap] = n.map((v, i) => Math.max(v, x[ap]?.[i] || 0));
+  }
   const ritmo = [aqui.ritmo, la.ritmo].filter(Boolean).sort((x, y) => x.dia < y.dia ? 1 : x.dia > y.dia ? -1 : y.seq - x.seq)[0];
-  return { n: Math.max(aqui.n, la.n), grupos, topicos, fora, mot: Math.max(aqui.mot || 0, la.mot || 0), mog: Math.max(aqui.mog || 0, la.mog || 0), ritmo };
+  return { n: Math.max(aqui.n, la.n), grupos, topicos, fora, mot: Math.max(aqui.mot || 0, la.mot || 0), mog: Math.max(aqui.mog || 0, la.mog || 0), ritmo, anki, diario };
 }
 /* mesma informação, sempre na mesma ordem de campos, para comparar e enviar */
 const canon = o => JSON.stringify({
   n: o.n, mot: o.mot || 0, mog: o.mog || 0, ritmo: o.ritmo && { dia: o.ritmo.dia, seq: o.ritmo.seq },
+  anki: o.anki && { novas: o.anki.novas, revisoes: o.anki.revisoes, maximo: o.anki.maximo, m: o.anki.m },
+  diario: o.diario && Object.fromEntries(Object.entries(o.diario).sort().map(([k, x]) => [k, Object.fromEntries(Object.entries(x).sort())])),
   fora: Object.fromEntries(Object.entries(o.fora || {}).sort()),
   grupos: o.grupos.map(g => ({ id: g.id, titulo: g.titulo, m: g.m || 0 })),
-  topicos: o.topicos.map(t => ({ id: t.id, n: t.n, nome: t.nome, texto: t.texto, feito: t.feito, g: t.g, m: t.m || 0, mt: t.mt || 0, v: t.v || 0 }))
+  topicos: o.topicos.map(t => ({ id: t.id, n: t.n, nome: t.nome, texto: t.texto, feito: t.feito, g: t.g, m: t.m || 0, mt: t.mt || 0, v: t.v || 0, s: t.s && memoria(t.s) }))
 });
 
 /* ---------- servidor ---------- */
@@ -248,6 +257,7 @@ function mostra(nova) {
   $('barra').style.width = prox ? `${(q - POSTOS[i][0]) / (prox[0] - POSTOS[i][0]) * 100}%` : '100%';
   $('falta').textContent = prox ? `${prox[0] - q === 1 ? 'Falta 1 explicação' : `Faltam ${prox[0] - q} explicações`} para virar ${prox[1]}` : 'Você chegou ao topo do álbum.';
   mostraStories();
+  mostraAnki();
   if (nova) document.querySelector(`.fig[data-id="${nova}"]`)?.classList.add('nova');
 }
 
@@ -368,6 +378,7 @@ $('janela').onclose = () => {
   const id = aberto?.id;
   aberto = null;
   mostra(id);
+  if (es) return es.atual ? cartao() : es.tela();
   document.querySelector(`.fig[data-id="${id}"]`)?.focus();
 };
 $('exclui').onclick = () => confirma(`Excluir ${aberto.nome}?`, 'A figurinha e a explicação dela serão apagadas.', () => {
@@ -549,6 +560,237 @@ addEventListener('storage', async e => {
   try { recebe(await decifra(chave, guardado())); mostra(); } catch { location.reload(); }
 });
 
+/* ---------- modo Anki ---------- */
+/* t.s guarda a memória de cada figurinha: e estado (n nova, a aprendendo, r revisão, l reaprendendo), p passo,
+   q quando volta (hora em a/l, dia em r), iv intervalo em dias, ef facilidade, rep respostas, err erros,
+   lap esquecimentos, u última mudança (vale a mais nova entre aparelhos), sus suspensa, ent dia em que foi adiada */
+const memoria = s => ({ e: s.e, p: s.p, q: s.q, iv: s.iv, ef: s.ef, rep: s.rep, err: s.err, lap: s.lap, u: s.u, sus: s.sus, ent: s.ent });
+const virgem = () => ({ e: 'n', p: 0, q: 0, iv: 0, ef: 2.5, rep: 0, err: 0, lap: 0, u: 0, sus: 0, ent: 0 });
+const MIN = 60000, PASSOS = [1, 10], ADIANTA = 20 * MIN;
+/* número do dia; como no Anki, o dia vira às 4h da manhã */
+const diaN = (ms = Date.now()) => { const x = new Date(ms - 4 * 36e5); return Math.floor(Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) / 864e5); };
+const opcoes = () => ({ novas: 10, revisoes: 200, maximo: 45, ...d.anki });
+/* as regras clássicas do Anki (SM-2). nota: 1 errei, 2 difícil, 3 bom, 4 fácil */
+function responde(s, nota, chaveId, agora = Date.now(), maximo = opcoes().maximo) {
+  const x = { ...virgem(), ...s, rep: (s?.rep || 0) + 1, u: Math.max(agora, (s?.u || 0) + 1), ent: 0 }, hj = diaN(agora);
+  if (nota === 1) x.err++;
+  const espera = (e, p, min) => Object.assign(x, { e, p, q: agora + min * MIN });
+  const revisa = iv => Object.assign(x, { e: 'r', p: 0, iv: Math.min(maximo, iv), q: hj + Math.min(maximo, iv) });
+  if (x.e === 'n' || x.e === 'a') {
+    if (nota === 1) return espera('a', 0, PASSOS[0]);
+    if (nota === 2) return espera('a', x.p, x.p ? PASSOS[1] : 6);
+    if (nota === 3) return x.p + 1 < PASSOS.length ? espera('a', x.p + 1, PASSOS[x.p + 1]) : revisa(1);
+    return revisa(4);
+  }
+  if (x.e === 'l') {
+    if (nota < 3) return espera('l', 0, nota === 1 ? 10 : 15);
+    return revisa(nota === 3 ? x.iv : x.iv + 1);
+  }
+  const atraso = Math.max(0, hj - x.q), { iv, ef } = x;
+  if (nota === 1) { x.lap++; x.ef = Math.max(1.3, +(ef - .2).toFixed(2)); x.iv = 1; return espera('l', 0, 10); }
+  /* pequena variação fixa por cartão, para os que entraram juntos não voltarem sempre no mesmo dia */
+  let h = x.rep; for (const c of chaveId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const varia = n => Math.round(n < 7 ? n : n * (.95 + (h % 101) / 1000));
+  const dificil = Math.max(iv + 1, varia(iv * 1.2)), bom = Math.max(dificil + 1, varia((iv + atraso / 2) * ef)), facil = Math.max(bom + 1, varia((iv + atraso) * ef * 1.3));
+  x.ef = Math.max(1.3, +(ef + [-.15, 0, .15][nota - 2]).toFixed(2));
+  return revisa([dificil, bom, facil][nota - 2]);
+}
+const emQuanto = (x, agora = Date.now()) => {
+  if (x.e !== 'r') return `${Math.max(1, Math.round((x.q - agora) / MIN))} min`;
+  return x.iv < 31 ? `${x.iv} ${x.iv === 1 ? 'dia' : 'dias'}` : `${(x.iv / 30).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${x.iv < 45 ? 'mês' : 'meses'}`;
+};
+
+/* contagem do dia: [respostas, erros, novas, revisões], uma linha por aparelho */
+const aparelho = () => { let x = localStorage.getItem(CHAVE + '-aparelho'); if (!x) localStorage.setItem(CHAVE + '-aparelho', x = crypto.randomUUID().slice(0, 8)); return x; };
+const doDiario = (de, ate = de) => {
+  const r = [0, 0, 0, 0];
+  for (const [dia, linhas] of Object.entries(d.diario || {})) if (+dia >= de && +dia <= ate) for (const n of Object.values(linhas)) n.forEach((v, i) => r[i] += v);
+  return r;
+};
+function anota(ns) {
+  const hj = diaN(), linhas = (d.diario ??= {})[hj] ??= {}, ap = aparelho();
+  linhas[ap] = (linhas[ap] || [0, 0, 0, 0]).map((v, i) => Math.max(0, v + ns[i]));
+  for (const dia in d.diario) if (+dia < hj - 365) delete d.diario[dia];
+}
+
+const TODAS = '*';
+const doBaralho = k => d.topicos.filter(t => t.feito && (k === TODAS || t.g === k));
+/* separa o que há para hoje, respeitando os limites por dia */
+function paraHoje(k) {
+  const hj = diaN(), o = opcoes(), [, , nv, rv] = doDiario(hj), ts = doBaralho(k).filter(t => !t.s?.sus && t.s?.ent !== hj);
+  return {
+    novas: ts.filter(t => !t.s || t.s.e === 'n').slice(0, Math.max(0, o.novas - nv)),
+    aprendendo: ts.filter(t => t.s && 'al'.includes(t.s.e)).sort((x, y) => x.s.q - y.s.q),
+    revisar: ts.filter(t => t.s?.e === 'r' && t.s.q <= hj).sort((x, y) => x.s.q - y.s.q || x.s.iv - y.s.iv).slice(0, Math.max(0, o.revisoes - rv))
+  };
+}
+const total = f => f.novas.length + f.aprendendo.length + f.revisar.length;
+function mostraAnki() {
+  const tem = doBaralho(TODAS).length;
+  $('anki').hidden = !tem;
+  if (!tem) return;
+  const q = total(paraHoje(TODAS));
+  $('ankiQuantas').textContent = q ? `${q} ${q === 1 ? 'cartão' : 'cartões'} para agora` : 'Em dia por hoje';
+}
+
+/* lacunas: {{trecho}}, e também a forma do Anki {{c1::trecho::dica}} */
+const LACUNA = /\{\{(?:c\d+::)?([\s\S]+?)(?:::([\s\S]+?))?\}\}/g;
+const semLacuna = t => t.replace(LACUNA, '$1');
+const comLacuna = (t, aberta) => {
+  let r = '', i = 0;
+  for (const m of t.matchAll(LACUNA)) { r += esc(t.slice(i, m.index)) + `<mark>${aberta ? esc(m[1]) : esc(m[2] || '...')}</mark>`; i = m.index + m[0].length; }
+  return r + esc(t.slice(i));
+};
+
+let es = null; /* { k, tela, atual, virado, treino, lista, desfaz, feitas } */
+const nomeBaralho = k => k === TODAS ? 'Todas as figurinhas' : k === '' ? 'Figurinhas soltas' : nomeDo(k);
+const pinta = (titulo, html, volta = 'baralhos') => {
+  $('esTitulo').textContent = titulo;
+  $('esVolta').hidden = !volta; $('esVolta').dataset.ac = volta || '';
+  $('esCorpo').innerHTML = html; $('esPe').innerHTML = ''; $('esConta').innerHTML = '';
+  $('esCorpo').scrollTop = 0;
+};
+const conta = (f, atual) => [['novas', 'nv'], ['aprendendo', 'ap'], ['revisar', 'rv']]
+  .map(([c, cls]) => `<span class="${cls}${f[c].some(t => t.id === atual) ? ' este' : ''}" title="${c}">${f[c].length}</span>`).join('');
+const TELAS = {
+  baralhos() {
+    es.atual = null; es.treino = false; es.tela = TELAS.baralhos;
+    const ks = [TODAS, ...d.grupos.map(g => g.id), ''].filter(k => doBaralho(k).length);
+    pinta('Modo Anki', `<div class="bar cabeca"><b></b><span>Novas</span><span>Aprender</span><span>Revisar</span></div>`
+      + ks.map(k => `<button class="bar${k === TODAS ? ' todas' : ''}" data-ac="estuda" data-k="${esc(k)}"><b>${esc(nomeBaralho(k))}</b>${conta(paraHoje(k))}</button>`).join('')
+      + `<p class="nota">Só entram figurinhas já explicadas. Tente lembrar antes de ver a resposta e diga como foi: o álbum decide quando cada uma volta.</p>`, '');
+    $('esPe').innerHTML = '<button class="b claro" data-ac="numeros">Estatísticas</button><button class="b claro" data-ac="ajustes">Opções</button>';
+  },
+  numeros() {
+    es.tela = TELAS.numeros;
+    const hj = diaN(), [r, e, n] = doDiario(hj), [r30, e30] = doDiario(hj - 29, hj), ts = doBaralho(TODAS), pc = (x, y) => x ? `${Math.round((x - y) / x * 100)}%` : 'sem dados';
+    const ativas = ts.filter(t => !t.s?.sus), sus = ts.filter(t => t.s?.sus);
+    const linha = (a, b) => `<div><dt>${a}</dt><dd>${b}</dd></div>`, q = f => ativas.filter(f).length;
+    const nomes = i => i === 1 ? 'Amanhã' : new Date(Date.now() + i * 864e5).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric' });
+    const duras = ativas.filter(t => t.s?.err).sort((x, y) => y.s.lap - x.s.lap || y.s.err - x.s.err || x.s.ef - y.s.ef).slice(0, 5);
+    pinta('Estatísticas', `<h3>Hoje</h3><dl>${linha('Respostas', r)}${linha('Acertos', pc(r, e))}${linha('Novas vistas', n)}</dl>
+      <h3>Últimos 30 dias</h3><dl>${linha('Respostas', r30)}${linha('Acertos', pc(r30, e30))}</dl>
+      <h3>Seus cartões</h3><dl>${linha('Novos', q(t => !t.s || t.s.e === 'n'))}${linha('Aprendendo', q(t => t.s && 'al'.includes(t.s.e)))}${linha('Recentes, até 20 dias', q(t => t.s?.e === 'r' && t.s.iv < 21))}${linha('Firmes, 21 dias ou mais', q(t => t.s?.e === 'r' && t.s.iv >= 21))}</dl>
+      <h3>Revisões que vêm aí</h3><dl>${[1, 2, 3, 4, 5, 6, 7].map(i => linha(nomes(i), q(t => t.s?.e === 'r' && t.s.q === hj + i))).join('')}</dl>
+      <h3>As que mais te derrubam</h3>${duras.length ? duras.map(t => `<button class="bar" data-ac="edita" data-id="${esc(t.id)}"><b>${esc(t.nome)}</b><em>${t.s.err} ${t.s.err === 1 ? 'erro' : 'erros'}</em></button>`).join('') : '<p class="nota">Nenhum erro até agora.</p>'}
+      ${sus.length ? `<h3>Suspensas</h3>${sus.map(t => `<div class="bar"><b>${esc(t.nome)}</b><button data-ac="reativa" data-id="${esc(t.id)}">Reativar</button></div>`).join('')}` : ''}`);
+  },
+  ajustes() {
+    es.tela = TELAS.ajustes;
+    const o = opcoes(), campo = (id, nome, v, min, max, nota) => `<label>${nome}<input type="number" inputmode="numeric" id="${id}" min="${min}" max="${max}" value="${v}" required><small>${nota}</small></label>`;
+    pinta('Opções', `<form id="opcoes">${campo('oNovas', 'Novas por dia', o.novas, 0, 200, 'Cada nova vira várias revisões depois. Comece com poucas.')}
+      ${campo('oRevisoes', 'Máximo de revisões por dia', o.revisoes, 1, 999, 'Se passar disso, o resto fica para o dia seguinte.')}
+      ${campo('oMaximo', 'Intervalo máximo, em dias', o.maximo, 1, 365, 'Nenhum cartão fica mais tempo que isso sem aparecer.')}
+      <button class="b">Salvar opções</button></form>`);
+  }
+};
+function estuda(k, treino) {
+  Object.assign(es, { k, treino: !!treino, feitas: 0, atual: null, tela: () => estuda(k, treino) });
+  if (treino) es.lista = doBaralho(k).filter(t => !t.s?.sus).map(t => [Math.random(), t.id]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+  proximo();
+}
+/* ordem: o que errou e já venceu, revisões, novas; por fim adianta em até 20 minutos o que está aprendendo */
+function proximo() {
+  es.virado = false;
+  if (es.treino) es.atual = es.lista.find(id => d.topicos.some(t => t.id === id));
+  else {
+    const f = paraHoje(es.k), ja = Date.now(), ap = f.aprendendo, outra = ap.find(t => t.id !== es.ultima) || ap[0];
+    es.atual = (ap.find(t => t.s.q <= ja) || f.revisar[0] || f.novas[0] || (outra && outra.s.q <= ja + ADIANTA ? outra : null))?.id;
+  }
+  if (es.atual) cartao(); else acabouBaralho();
+}
+function cartao() {
+  const t = d.topicos.find(t => t.id === es.atual);
+  if (!t || !t.feito) return proximo();
+  pinta(nomeBaralho(es.k), '');
+  $('esConta').innerHTML = es.treino ? `<span>${es.lista.length}</span>` : conta(paraHoje(es.k), t.id);
+  const lac = semLacuna(t.texto) !== t.texto;
+  $('esCorpo').innerHTML = `<article class="cartao${es.virado ? ' virado' : ''}"><div class="arte">${arte(t.n)}</div>
+    <div class="frente"><small>${esc(t.g ? nomeDo(t.g) : 'Figurinhas soltas')}</small><h3>${esc(t.nome)}</h3></div>
+    ${es.virado || lac ? `<p class="resp">${comLacuna(t.texto, es.virado)}</p>` : '<p class="nota">O que você lembra sobre isso?</p>'}</article>`;
+  $('esPe').innerHTML = (es.virado
+    ? `<div class="notas">${(es.treino ? [[1, 'Errei'], [3, 'Acertei']] : [[1, 'Errei'], [2, 'Difícil'], [3, 'Bom'], [4, 'Fácil']]).map(([n, nome]) => `<button class="n${n}" data-ac="nota" data-n="${n}"><small>${es.treino ? (n === 1 ? 'de novo' : 'próxima') : emQuanto(responde(t.s, n, t.id))}</small>${nome}</button>`).join('')}</div>`
+    : '<button class="b vira" data-ac="vira">Mostrar resposta</button>')
+    + `<div class="extras"><button data-ac="desfaz"${es.desfaz.length && !es.treino ? '' : ' disabled'}>Desfazer</button><button data-ac="edita" data-id="${esc(t.id)}">Editar</button>${es.treino ? '' : '<button data-ac="adia">Adiar</button><button data-ac="suspende">Suspender</button>'}</div>`;
+}
+function acabouBaralho() {
+  const [r, e] = doDiario(diaN()), tem = doBaralho(es.k).some(t => !t.s?.sus), sobra = doBaralho(es.k).filter(t => !t.s?.sus && (!t.s || t.s.e === 'n')).length;
+  pinta(nomeBaralho(es.k), `<div class="acabou"><h3>${es.treino ? 'Treino concluído!' : 'Em dia por hoje!'}</h3>
+    <p>${es.treino ? 'O treino não muda a data das revisões.' : r ? `Hoje você respondeu ${r} ${r === 1 ? 'vez' : 'vezes'}, com ${Math.round((r - e) / r * 100)}% de acerto.` : 'Nada para revisar agora.'}${!es.treino && sobra ? ` Ainda há ${sobra} ${sobra === 1 ? 'nova' : 'novas'} para os próximos dias.` : ''}</p>
+    ${tem ? '<button class="b" data-ac="treina">Treinar mesmo assim</button>' : ''}<button class="b claro" data-ac="baralhos">Ver baralhos</button></div>`);
+  if (es.feitas) festa(50, $('estudo'));
+  if (es.desfaz.length && !es.treino) $('esPe').innerHTML = '<div class="extras"><button data-ac="desfaz">Desfazer última resposta</button></div>';
+}
+/* guarda no aparelho na hora; para o servidor, junta várias respostas num envio só */
+const guardaMemoria = () => { persiste(); agenda(8000); mexeu(); };
+const muda = (t, campos) => { t.s = { ...virgem(), ...t.s, ...campos, u: Math.max(Date.now(), (t.s?.u || 0) + 1) }; };
+const ACOES = {
+  baralhos: () => TELAS.baralhos(), numeros: () => TELAS.numeros(), ajustes: () => TELAS.ajustes(),
+  estuda: b => estuda(b.dataset.k), treina: () => estuda(es.k, true),
+  vira() { es.virado = true; cartao(); },
+  nota(b) {
+    const n = +b.dataset.n, t = d.topicos.find(t => t.id === es.atual);
+    es.feitas++;
+    if (es.treino) { es.lista = es.lista.filter(id => id !== es.atual); if (n === 1) es.lista.push(es.atual); return proximo(); }
+    if (!t) return proximo();
+    const era = t.s?.e || 'n', ns = [1, n === 1 ? 1 : 0, era === 'n' ? 1 : 0, era === 'r' ? 1 : 0];
+    es.desfaz = [...es.desfaz.slice(-29), { id: t.id, s: t.s, ns }];
+    t.s = responde(t.s, n, t.id);
+    es.ultima = t.id;
+    anota(ns); guardaMemoria();
+    if (n === 1 && t.s.lap >= 8 && t.s.lap % 4 === 0 && era === 'r') recadoAnki(`Você já esqueceu "${t.nome}" ${t.s.lap} vezes. Vale editar e deixar a explicação mais curta.`);
+    proximo();
+  },
+  desfaz() {
+    const x = es.desfaz.pop(), t = x && d.topicos.find(t => t.id === x.id);
+    if (!t) return;
+    const u = t.s.u;
+    t.s = x.s; muda(t, {}); t.s.u = Math.max(t.s.u, u + 1);
+    if (x.ns) anota(x.ns.map(v => -v));
+    guardaMemoria();
+    es.atual = t.id; es.virado = false; cartao();
+  },
+  edita: b => abre(b.dataset.id),
+  adia() { const t = d.topicos.find(t => t.id === es.atual); es.desfaz.push({ id: t.id, s: t.s }); muda(t, { ent: diaN() }); guardaMemoria(); recadoAnki('Adiada para amanhã.'); proximo(); },
+  suspende() { const t = d.topicos.find(t => t.id === es.atual); es.desfaz.push({ id: t.id, s: t.s }); muda(t, { sus: 1 }); guardaMemoria(); recadoAnki('Suspensa. Para voltar, abra Estatísticas.'); proximo(); },
+  reativa(b) { muda(d.topicos.find(t => t.id === b.dataset.id), { sus: 0 }); guardaMemoria(); TELAS.numeros(); }
+};
+let recadoTempo = 0;
+function recadoAnki(t) {
+  $('esRecado').textContent = t; $('esRecado').hidden = false;
+  clearTimeout(recadoTempo); recadoTempo = setTimeout(() => $('esRecado').hidden = true, 4500);
+}
+$('abreAnki').onclick = () => { es = { desfaz: [] }; $('estudo').showModal(); TELAS.baralhos(); };
+$('esFecha').onclick = () => $('estudo').close();
+$('estudo').onclose = () => { es = null; $('esRecado').hidden = true; if (timer) sincroniza(); mostra(); };
+$('estudo').addEventListener('click', e => {
+  const b = e.target.closest('[data-ac]');
+  if (b && !b.disabled) return ACOES[b.dataset.ac]?.(b);
+  if (es?.atual && !es.virado && e.target.closest('.cartao')) ACOES.vira();
+});
+$('estudo').addEventListener('submit', e => {
+  e.preventDefault();
+  const n = (id, min, max) => Math.min(max, Math.max(min, Math.round(+$(id).value) || 0));
+  d.anki = { novas: n('oNovas', 0, 200), revisoes: n('oRevisoes', 1, 999), maximo: n('oMaximo', 1, 365), m: Date.now() };
+  guardaMemoria(); TELAS.baralhos(); recadoAnki('Opções salvas.');
+});
+/* teclado, como no Anki: espaço mostra e depois vale Bom; 1 a 4 avaliam; Z desfaz */
+document.addEventListener('keydown', e => {
+  if (!es?.atual || aberto || $('confirma').open || e.ctrlKey || e.metaKey || e.repeat) return;
+  const nota = n => $('esPe').querySelector(`[data-n="${n}"]`);
+  if (e.key === ' ' || e.key === 'Enter') { if (e.key === 'Enter' && e.target.closest('button')) return; e.preventDefault(); es.virado ? ACOES.nota(nota(3)) : ACOES.vira(); }
+  else if (es.virado && /^[1-4]$/.test(e.key) && nota(e.key)) ACOES.nota(nota(e.key));
+  else if (e.key.toLowerCase() === 'z' && es.desfaz.length && !es.treino) ACOES.desfaz();
+});
+/* no editor: transforma o trecho selecionado em lacuna */
+$('lacuna').onpointerdown = e => e.preventDefault();
+$('lacuna').onclick = () => {
+  const x = $('texto'), i = x.selectionStart, f = x.selectionEnd, s = x.value.slice(i, f);
+  if (!s.trim()) { $('estado').textContent = 'Selecione uma palavra da explicação e toque em Esconder trecho.'; return; }
+  x.setRangeText(/^\{\{[\s\S]+\}\}$/.test(s) ? semLacuna(s) : `{{${s}}}`, i, f, 'select');
+  x.oninput();
+};
+
 /* ---------- versão nova ---------- */
 /* o app da Tela de Início volta da memória sem recarregar; ao abrir, confere se o site mudou e recarrega sozinho */
 const versoes = t => (t.match(/[\w-]+\.(js|css)\?v=\d+/g) || []).sort().join();
@@ -622,10 +864,13 @@ $('fechaConexao').onclick = () => $('conexao').close();
 
 /* ---------- exportar e importar ---------- */
 $('exporta').onclick = async () => {
-  const f = t => ({ id: t.id, numero: t.n, topico: t.nome, explicacao: t.texto, explicada: t.feito });
+  const f = t => ({
+    id: t.id, numero: t.n, topico: t.nome, explicacao: t.texto, explicada: t.feito,
+    revisao: t.s?.rep ? { vezes: t.s.rep, erros: t.s.err, esquecimentos: t.s.lap, facilidade: t.s.ef, intervaloDias: t.s.iv, suspensa: !!t.s.sus } : undefined
+  });
   const arq = {
     formato: 'album-de-estudos', versao: 1, exportadoEm: new Date().toISOString(),
-    instrucoes: 'Para atualizar: corrija topico e explicacao e mantenha os id. Figurinha ou grupo sem id entra como novo. O que não estiver no arquivo continua no álbum.',
+    instrucoes: 'Para atualizar: corrija topico e explicacao e mantenha os id. revisao é só informação do modo Anki (muitos erros = difícil) e é ignorada ao importar. Trechos {{assim}} viram lacuna no modo Anki. Figurinha ou grupo sem id entra como novo. O que não estiver no arquivo continua no álbum.',
     grupos: d.grupos.map(g => ({ id: g.id, titulo: g.titulo, figurinhas: da(g.id).map(f) })),
     soltas: da('').map(f)
   };
@@ -765,7 +1010,7 @@ function passaPara(i) {
   $('stArte').innerHTML = arte(t.n);
   $('stArte').firstElementChild.setAttribute('preserveAspectRatio', 'xMidYMid slice');
   $('stTitulo').textContent = t.nome;
-  $('stTexto').textContent = t.texto;
+  $('stTexto').textContent = semLacuna(t.texto);
   $('stCarta').scrollTop = 0;
   t.v = Date.now();
   mexeu();

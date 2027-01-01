@@ -58,6 +58,65 @@ footer h2{font-size:20px;margin-bottom:14px}
 #stTexto{margin:0 10px;font-size:19px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
 #stCarta.fim{display:grid;align-content:center;text-align:center;background:var(--ouro)}
 
+/* modo Anki */
+#anki{display:flex;align-items:center;justify-content:space-between;gap:16px;background:var(--bege);border-radius:10px;padding:16px 20px;margin-bottom:32px;box-shadow:0 4px 0 rgb(120 80 0/.16)}
+#anki h2{font-size:20px}
+#anki p{margin:4px 0 0}
+.liga{align-self:start;min-height:44px;margin:-8px 0;padding:0;border:0;background:none;text-decoration:underline;font-weight:600}
+#estudo{width:100%;height:100dvh;max-width:none;max-height:none;border-radius:0;background:var(--bege);overflow:hidden}
+.es{height:100%;max-width:640px;margin:auto;display:flex;flex-direction:column;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px calc(10px + env(safe-area-inset-bottom))}
+.esTopo{display:flex;align-items:center;gap:12px;min-height:48px}
+.esTopo h2{flex:1;font-size:19px;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-bottom:2px}
+#esVolta,.extras button,.bar button{min-height:44px;border:0;background:none;padding:0 4px;font-weight:600;text-decoration:underline}
+.esTopo .x{margin-right:-10px}
+.conta3{display:flex;gap:10px;font-weight:800}
+.nv{color:#1d4ed0}.ap{color:#b82314}.rv{color:#08663e}
+.conta3 .este{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px}
+#esRecado{margin:0;background:var(--ink);color:#fff;border-radius:6px;padding:10px 14px}
+#esCorpo{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:4px;margin:0 -4px;outline:0}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,64px);align-items:center;width:100%;min-height:56px;padding:8px 6px 8px 14px;margin-bottom:8px;border:0;border-radius:6px;background:#fff;text-align:left;box-shadow:0 1px 3px rgb(60 30 0/.2)}
+.bar b{overflow-wrap:anywhere;line-height:1.25}
+.bar span{text-align:center;font-weight:800}
+.bar em{grid-column:2/-1;text-align:right;padding-right:8px;font-style:normal}
+.bar button{grid-column:2/-1;justify-self:end}
+.bar.todas{background:var(--ouro)}
+.cabeca{background:none;box-shadow:none;min-height:0;margin:0;font-size:14px}
+.cabeca span{font-weight:600}
+.nota{color:#5d4f2c}
+#esCorpo h3{font-size:17px;margin:22px 0 8px}
+#esCorpo dl{margin:0;background:#fff;border-radius:6px;padding:4px 14px}
+#esCorpo dl div{display:flex;justify-content:space-between;gap:12px;padding:8px 0}
+#esCorpo dl div+div{border-top:1px solid var(--areia)}
+#esCorpo dt::first-letter{text-transform:uppercase}
+#esCorpo dd{margin:0;font-weight:800}
+.cartao{min-height:100%;background:#fff;border-radius:10px;padding:10px 10px 24px;box-shadow:0 2px 0 rgb(60 30 0/.2),0 5px 12px rgb(60 30 0/.12);cursor:pointer}
+.cartao.virado{cursor:auto}
+.cartao .arte{width:112px;margin:14px auto 0}
+.frente{text-align:center;padding:14px 10px 0}
+.frente small{font-size:14px;color:#5d4f2c}
+#esCorpo .frente h3{font:400 26px/1.15 var(--titulo);margin:4px 0 0;overflow-wrap:anywhere}
+.cartao .nota{text-align:center;margin-top:20px}
+.resp{margin:18px 10px 0;padding-top:18px;border-top:2px solid var(--areia);font-size:18px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.resp mark{background:var(--ouro);color:inherit;border-radius:3px;padding:0 5px;font-weight:600}
+#esPe{display:flex;flex-wrap:wrap;gap:8px}
+#esPe>.b{flex:1}
+#esPe>.vira,.notas,.extras{flex:1 0 100%}
+.vira{min-height:64px}
+.notas{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.notas button{min-height:64px;border:0;border-radius:6px;color:#fff;font-weight:800;padding:6px 2px;line-height:1.25}
+.notas small{display:block;font-size:13px;font-weight:600}
+.n1{background:#c42a1a}.n2{background:#7a5410}.n3{background:#08663e}.n4{background:#1d4ed0}
+.notas button:active{transform:translateY(2px)}
+.extras{display:flex;justify-content:space-around}
+.extras button:disabled{opacity:.4;cursor:default}
+.acabou{min-height:100%;display:grid;align-content:center;justify-items:center;text-align:center;gap:14px}
+#esCorpo .acabou h3{font:400 30px/1.1 var(--titulo);margin:0}
+.acabou p{margin:0 0 8px;max-width:36ch}
+#opcoes{display:grid;gap:20px}
+#opcoes label{font-weight:800;display:grid;gap:6px}
+#opcoes input{height:52px;font-weight:400}
+#opcoes small{font-weight:400;font-size:14px}
+
 #conexao{width:min(440px,calc(100vw - 24px));padding:20px 24px 24px;background:var(--bege)}
 #conexao .topo{display:flex;justify-content:space-between;align-items:center;gap:12px}
 #conexao h2{font-size:22px}
