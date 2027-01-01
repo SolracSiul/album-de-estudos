@@ -555,7 +555,10 @@ const copia = async (botao, texto) => {
   try { await navigator.clipboard.writeText(texto); botao.textContent = 'Copiado'; } catch { prompt('Copie:', texto); }
 };
 let convite = leCodigo(location.hash);
-if (convite) history.replaceState(null, '', location.pathname); /* o código não fica no endereço */
+/* o código não fica no endereço; só no passo a passo do iPhone, para a página abrir igual ao passar da câmera para o Safari */
+const passos = !!convite && navigator.standalone === false && !guardado();
+const limpaEndereco = () => history.replaceState(null, '', location.pathname);
+if (convite && !passos) limpaEndereco();
 addEventListener('hashchange', () => { if (leCodigo(location.hash)) location.reload(); });
 
 $('tenho').onclick = () => { $('tenho').hidden = true; $('entra').hidden = true; $('recebeCodigo').hidden = false; $('codigo').focus(); };
@@ -793,10 +796,10 @@ $('stories').addEventListener('touchend', e => { if (puxao !== null && e.changed
 /* não abre dentro de outro site (evita cliques enganados) */
 if (top !== self) document.body.replaceChildren();
 /* no Safari do iPhone, o app da Tela de Início tem memória própria: o código precisa ser colado lá dentro */
-else if (convite && navigator.standalone === false && !guardado()) {
+else if (passos) {
   const c = convite;
   $('tranca').hidden = true; $('iphone').hidden = false;
   $('copiaCodigo').onclick = () => copia($('copiaCodigo'), `${c.host}/${c.segredo}`);
-  $('aquiMesmo').onclick = () => { $('iphone').hidden = true; $('tranca').hidden = false; tranca(); };
+  $('aquiMesmo').onclick = () => { limpaEndereco(); $('iphone').hidden = true; $('tranca').hidden = false; tranca(); };
 } else tranca();
 }
