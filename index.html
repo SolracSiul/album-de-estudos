@@ -2,15 +2,18 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src https://*.hstgr.cloud; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Álbum de estudos</title>
 <meta name="theme-color" content="#ffc52e">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='2' width='24' height='28' rx='3' fill='%23fff' stroke='%23201a17' stroke-width='2'/%3E%3Ccircle cx='16' cy='14' r='7' fill='%23d5301f'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=3">
-<script src="app.js?v=3" defer></script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-180.png">
+<meta name="apple-mobile-web-app-title" content="Álbum">
+<link rel="stylesheet" href="style.css?v=4">
+<script src="app.js?v=4" defer></script>
 </head>
 <body>
 <section id="tranca">
@@ -21,8 +24,23 @@
     <input id="pin" aria-label="Senha de 4 dígitos" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required>
     <p id="recado" role="status"></p>
   </form>
+  <form id="recebeCodigo" hidden>
+    <input id="codigo" aria-label="Código do álbum" placeholder="Cole o código aqui" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+    <button class="b">Continuar</button>
+  </form>
+  <button class="b claro" id="tenho" hidden>Já tenho um álbum em outro aparelho</button>
   <button class="b claro" id="esqueci" hidden>Esqueci a senha</button>
   <button class="b perigo" id="apaga" hidden>Apagar tudo e recomeçar</button>
+</section>
+<section id="iphone" hidden>
+  <h1>Seu álbum no iPhone</h1>
+  <ol>
+    <li>Toque em <strong>Copiar código</strong>.</li>
+    <li>No Safari, toque em Compartilhar e depois em <strong>Adicionar à Tela de Início</strong>.</li>
+    <li>Abra o álbum pelo ícone novo, toque em <strong>Já tenho um álbum em outro aparelho</strong> e cole.</li>
+  </ol>
+  <button class="b" id="copiaCodigo">Copiar código</button>
+  <button class="b claro" id="aquiMesmo">Usar aqui no Safari mesmo</button>
 </section>
 <div class="tudo" hidden>
   <header>
@@ -37,8 +55,11 @@
       <div class="posto"><strong id="posto"></strong><span id="total"></span></div>
       <div class="barra"><i id="barra"></i></div>
       <p id="falta"></p>
+      <p id="ritmo" hidden></p>
+      <p id="sincro" role="status" hidden></p>
     </div>
   </header>
+  <nav id="aneis" aria-label="Stories para revisar" hidden></nav>
   <main>
     <section class="soltas" data-lista="">
       <h2>Figurinhas soltas</h2>
@@ -50,11 +71,20 @@
       <div id="paginas"></div>
     </section>
   </main>
-  <button class="b claro" id="bloqueia">Bloquear álbum</button>
+  <footer>
+    <h2>Seus dados</h2>
+    <div class="acoes">
+      <button class="b claro" id="exporta">Exportar em JSON</button>
+      <button class="b claro" id="importa">Importar JSON</button>
+      <button class="b claro" id="conecta">Conectar aparelho</button>
+      <button class="b claro" id="bloqueia">Bloquear álbum</button>
+    </div>
+    <input type="file" id="arquivo" accept=".json,application/json" hidden>
+  </footer>
 </div>
 
 <dialog id="janela" aria-label="Explicação do tópico">
-  <div class="jan">
+  <div class="jan" tabindex="-1">
     <div class="lado"><div class="arte" id="arte"></div><p id="estado"></p></div>
     <div class="corpo">
       <div class="topo">
@@ -72,6 +102,29 @@
       </div>
     </div>
   </div>
+</dialog>
+<dialog id="stories" aria-label="Stories">
+  <div class="st">
+    <div id="segs" aria-hidden="true"></div>
+    <div class="stTopo"><strong id="stNome"></strong><button id="stPausa">Pausar</button><button class="x" id="stX" aria-label="Fechar"><svg viewBox="0 0 18 18"><path d="M3 3l12 12M15 3L3 15"/></svg></button></div>
+    <article id="stCarta"><div class="arte" id="stArte"></div><h2 id="stTitulo"></h2><p id="stTexto"></p></article>
+    <div class="stPe"><button id="stAnt">Voltar</button><button id="stEdita">Editar</button><button id="stProx">Próxima</button></div>
+  </div>
+</dialog>
+<dialog id="conexao" aria-labelledby="conTitulo">
+  <div class="topo"><h2 id="conTitulo">Conectar aparelho</h2><button class="x" id="fechaConexao" aria-label="Fechar"><svg viewBox="0 0 18 18"><path d="M3 3l12 12M15 3L3 15"/></svg></button></div>
+  <div id="comCodigo">
+    <p>Aponte a câmera do outro aparelho para abrir este mesmo álbum lá.</p>
+    <div id="qr"></div>
+    <button class="b" id="copiaLink">Copiar link</button>
+    <p>Quem tiver este código abre o seu álbum. Não mande para ninguém.</p>
+  </div>
+  <form id="semCodigo">
+    <p>Cole o link que apareceu ao instalar o servidor. O que já está neste aparelho vai junto.</p>
+    <input id="codigo2" aria-label="Link ou código do álbum" placeholder="Cole o link aqui" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+    <p id="erroCodigo" role="status"></p>
+    <button class="b">Conectar</button>
+  </form>
 </dialog>
 <dialog id="confirma" aria-labelledby="confTitulo" aria-describedby="confTexto">
   <h2 id="confTitulo"></h2>

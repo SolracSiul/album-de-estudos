@@ -6,7 +6,7 @@ const CORES = ['#d5301f', '#1d4ed0', '#0a7a4b', '#c22a6b', '#0b6c7e', '#6a3d2a']
 const POSTOS = [[0, 'Reserva'], [3, 'Titular'], [8, 'Camisa 10'], [15, 'Capitão'], [25, 'Craque'], [40, 'Lenda']];
 const calmo = matchMedia('(prefers-reduced-motion:reduce)');
 
-/* ---------- dados (ficam no navegador) ---------- */
+/* ---------- dados (no navegador e, se conectado, no servidor; sempre cifrados) ---------- */
 const vazio = () => ({ n: 1, grupos: [], topicos: [] });
 let d = vazio(), aberto = null;
 
@@ -24,8 +24,9 @@ async function criaChave(pin, sal, voltas) {
 }
 const decifra = async (k, g) => JSON.parse(new TextDecoder().decode(
   await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(g.iv) }, k, bytes(g.dados))));
-const grava = () => {
-  const texto = new TextEncoder().encode(JSON.stringify(d));
+/* guarda no aparelho; o código do servidor vai junto, debaixo da mesma senha */
+const persiste = () => {
+  const texto = new TextEncoder().encode(JSON.stringify({ ...d, _sinc: sinc || undefined }));
   return fila = fila.then(async () => {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const dados = b64(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, chave, texto)));
@@ -33,6 +34,173 @@ const grava = () => {
     return true;
   }).catch(() => { avisa('Não consegui salvar neste navegador.'); return false; });
 };
+const grava = () => { carimba(); agenda(); return persiste(); };
+function recebe(o) {
+  sinc = o._sinc || null;
+  delete o._sinc;
+  d = o;
+  base = foto();
+}
+
+/* Cada mudança ganha a hora em que foi feita (m: qualquer mudança, mt: só o texto), comparando com
+   a última foto. É isso que deixa dois aparelhos se juntarem sem um apagar o que o outro fez. */
+let base;
+const conteudo = t => JSON.stringify([t.nome, t.texto, t.feito]);
+const ids = l => l.map(o => o.id).join();
+const foto = () => ({
+  t: new Map(d.topicos.map(t => [t.id, [conteudo(t), t.g]])), g: new Map(d.grupos.map(g => [g.id, g.titulo])),
+  ot: ids(d.topicos), og: ids(d.grupos)
+});
+function carimba() {
+  const nova = foto(), hora = x => Math.max(Date.now(), (x || 0) + 1);
+  d.fora ??= {};
+  for (const t of d.topicos) {
+    const o = base.t.get(t.id);
+    if (o?.[0] !== nova.t.get(t.id)[0]) t.mt = t.m = hora(t.m);
+    else if (o[1] !== t.g) t.m = hora(t.m);
+  }
+  for (const g of d.grupos) if (base.g.get(g.id) !== g.titulo) g.m = hora(g.m);
+  for (const k of ['t', 'g']) {
+    for (const id of nova[k].keys()) delete d.fora[id];
+    for (const id of base[k].keys()) if (!nova[k].has(id)) d.fora[id] = Date.now();
+  }
+  if (base.ot !== nova.ot) d.mot = hora(d.mot);
+  if (base.og !== nova.og) d.mog = hora(d.mog);
+  base = nova;
+}
+/* junta o que está aqui com o que está no servidor: em cada figurinha vale a mudança mais nova */
+function junta(aqui, la) {
+  const fora = { ...aqui.fora }, maior = (x, y, c) => (x[c] || 0) > (y[c] || 0) ? x : y;
+  for (const [id, q] of Object.entries(la.fora || {})) fora[id] = Math.max(q, fora[id] || 0);
+  const une = (lista, ordem, f) => {
+    const [x, y] = (aqui[ordem] || 0) > (la[ordem] || 0) ? [aqui[lista], la[lista]] : [la[lista], aqui[lista]];
+    const outro = new Map(y.map(o => [o.id, o])), tem = new Set(x.map(o => o.id));
+    return [...y.filter(o => !tem.has(o.id)), ...x.map(o => outro.has(o.id) ? f(o, outro.get(o.id)) : o)]
+      .filter(o => !(fora[o.id] >= (o.m || 0))).map(o => ({ ...o }));
+  };
+  const grupos = une('grupos', 'mog', (x, y) => maior(x, y, 'm'));
+  const topicos = une('topicos', 'mot', (x, y) => {
+    const { nome, texto, feito, mt } = maior(x, y, 'mt');
+    return { ...maior(x, y, 'm'), nome, texto, feito, mt, v: Math.max(x.v || 0, y.v || 0) };
+  });
+  for (const t of topicos) if (t.g && !grupos.some(g => g.id === t.g)) t.g = '';
+  for (const id in fora) if (topicos.some(t => t.id === id) || grupos.some(g => g.id === id)) delete fora[id];
+  const ritmo = [aqui.ritmo, la.ritmo].filter(Boolean).sort((x, y) => x.dia < y.dia ? 1 : x.dia > y.dia ? -1 : y.seq - x.seq)[0];
+  return { n: Math.max(aqui.n, la.n), grupos, topicos, fora, mot: Math.max(aqui.mot || 0, la.mot || 0), mog: Math.max(aqui.mog || 0, la.mog || 0), ritmo };
+}
+/* mesma informação, sempre na mesma ordem de campos, para comparar e enviar */
+const canon = o => JSON.stringify({
+  n: o.n, mot: o.mot || 0, mog: o.mog || 0, ritmo: o.ritmo && { dia: o.ritmo.dia, seq: o.ritmo.seq },
+  fora: Object.fromEntries(Object.entries(o.fora || {}).sort()),
+  grupos: o.grupos.map(g => ({ id: g.id, titulo: g.titulo, m: g.m || 0 })),
+  topicos: o.topicos.map(t => ({ id: t.id, n: t.n, nome: t.nome, texto: t.texto, feito: t.feito, g: t.g, m: t.m || 0, mt: t.mt || 0, v: t.v || 0 }))
+});
+
+/* ---------- servidor ---------- */
+/* sinc = { host, segredo }. Do segredo saem duas coisas: o token que o servidor confere e a chave que
+   cifra o álbum. O servidor nunca recebe o segredo nem a chave, então não consegue ler as anotações. */
+let sinc = null, acesso = null, etag = null, remoto = null, estado = '', rodando = false, denovo = '', timer = 0;
+const soma = async t => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)));
+const passa = async (dados, fluxo) => new Uint8Array(await new Response(new Blob([dados]).stream().pipeThrough(fluxo)).arrayBuffer());
+const leCodigo = t => {
+  const m = t.replace(/\s/g, '').match(/([a-z0-9-]+\.hstgr\.cloud)\/([\w-]{43})$/);
+  return m && { host: m[1], segredo: m[2] };
+};
+async function prepara() {
+  acesso = {
+    token: Array.from(await soma('album-auth:' + sinc.segredo), x => x.toString(16).padStart(2, '0')).join(''),
+    chave: await crypto.subtle.importKey('raw', await soma('album-dados:' + sinc.segredo), 'AES-GCM', false, ['encrypt', 'decrypt'])
+  };
+}
+async function pede(method, headers, body) {
+  const r = await fetch(`https://${sinc.host}/album`, {
+    method, body, cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(20000),
+    keepalive: !!body && body.length < 60000, headers: { ...headers, Authorization: 'Bearer ' + acesso.token }
+  });
+  if (r.status === 401) throw 'codigo';
+  if (![200, 204, 304, 412].includes(r.status)) throw 'rede';
+  return r;
+}
+const agenda = (ms = 1500, puxa = false) => { if (!sinc) return; clearTimeout(timer); timer = setTimeout(sincroniza, ms, puxa); };
+/* puxa: pergunta ao servidor se há novidade. Sem isso, só envia; se outro aparelho gravou antes, o 412 avisa. */
+async function sincroniza(puxa) {
+  clearTimeout(timer); timer = 0;
+  if (!sinc || !chave) return;
+  if (a) return agenda(1000, puxa); /* arrastando: espera soltar */
+  if (rodando) { denovo = denovo || (puxa === true ? 'puxa' : 'envia'); return; }
+  rodando = true;
+  try {
+    if (!acesso) await prepara();
+    for (let i = 0; i < 5; i++) {
+      if (puxa === true || remoto === null || i) {
+        const r = await pede('GET', etag ? { 'If-None-Match': etag } : {});
+        if (r.status === 204) { etag = null; remoto = ''; }
+        if (r.status === 200) {
+          const u = new Uint8Array(await r.arrayBuffer());
+          let la;
+          try {
+            la = JSON.parse(new TextDecoder().decode(await passa(
+              await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, acesso.chave, u.slice(12)), new DecompressionStream('gzip'))));
+          } catch { throw 'codigo'; }
+          if (a) { denovo = 'puxa'; return; }
+          etag = r.headers.get('ETag'); remoto = canon(la);
+          const j = junta(d, la);
+          if (canon(j) !== canon(d)) aplica(j);
+        }
+      }
+      const envio = canon(d);
+      if (envio === remoto) break;
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const cifrado = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, acesso.chave, await passa(envio, new CompressionStream('gzip')));
+      const r = await pede('PUT', etag ? { 'If-Match': etag } : { 'If-None-Match': '*' }, new Uint8Array([...iv, ...new Uint8Array(cifrado)]));
+      if (r.status === 412) { etag = null; continue; }
+      etag = r.headers.get('ETag'); remoto = envio;
+      break;
+    }
+    estado = 'ok';
+  } catch (e) { estado = e === 'codigo' ? 'codigo' : 'rede'; }
+  finally {
+    rodando = false;
+    if (denovo) { agenda(300, denovo === 'puxa'); denovo = ''; }
+    mostraEstado();
+  }
+}
+/* troca o conteúdo pelo que veio do servidor sem atrapalhar quem está escrevendo */
+function aplica(novo) {
+  d = novo; base = foto();
+  persiste();
+  $('aviso').hidden = true;
+  if (aberto) {
+    aberto = d.topicos.find(t => t.id === aberto.id);
+    if (!aberto) return $('janela').close();
+    if ($('texto').value !== aberto.texto) $('texto').value = aberto.texto;
+  }
+  if (!document.activeElement?.closest('.pag header')) mostra();
+}
+function mostraEstado() {
+  $('sincro').hidden = !sinc;
+  $('sincro').classList.toggle('ruim', estado === 'codigo');
+  $('sincro').textContent = { ok: 'Salvo no servidor', rede: 'Sem conexão com o servidor: salvo só neste aparelho por enquanto', codigo: 'O código deste aparelho não vale mais. Conecte de novo em Seus dados.' }[estado] || 'Conectando ao servidor...';
+}
+const mesmo = (x, y) => x && y && x.host === y.host && x.segredo === y.segredo;
+async function conecta(cod) {
+  if (mesmo(cod, sinc) && estado === 'ok') return true;
+  while (rodando) await new Promise(ok => setTimeout(ok, 100));
+  const antes = sinc;
+  sinc = cod; acesso = null; etag = null; remoto = null; estado = '';
+  mostraEstado();
+  await sincroniza(true);
+  if (estado === 'ok') { await persiste(); return true; }
+  const falha = estado;
+  sinc = antes; acesso = null; remoto = null; estado = antes ? 'rede' : '';
+  mostraEstado();
+  avisa(falha === 'codigo' ? 'O servidor não reconheceu este código.' : 'Não consegui falar com o servidor. Tente de novo em instantes.');
+  return false;
+}
+addEventListener('online', () => sincroniza(true));
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') sincroniza(true); else if (timer) sincroniza();
+});
 const feitas = () => d.topicos.filter(t => t.feito).length;
 const nivel = q => POSTOS.findLastIndex(p => q >= p[0]);
 
@@ -79,6 +247,7 @@ function mostra(nova) {
   $('total').textContent = `${q} de ${d.topicos.length} explicadas`;
   $('barra').style.width = prox ? `${(q - POSTOS[i][0]) / (prox[0] - POSTOS[i][0]) * 100}%` : '100%';
   $('falta').textContent = prox ? `${prox[0] - q === 1 ? 'Falta 1 explicação' : `Faltam ${prox[0] - q} explicações`} para virar ${prox[1]}` : 'Você chegou ao topo do álbum.';
+  mostraStories();
   if (nova) document.querySelector(`.fig[data-id="${nova}"]`)?.classList.add('nova');
 }
 
@@ -93,22 +262,24 @@ function avisa(txt, antes) {
   clearTimeout(relogio);
   relogio = setTimeout(() => a.hidden = true, antes ? 8000 : 4000);
 }
-function festa(qtd) {
+function festa(qtd, onde = document.body) {
   if (calmo.matches) return;
   for (let i = 0; i < qtd; i++) {
     const p = document.createElement('i');
     p.className = 'conf';
     p.style.cssText = `left:${Math.random() * 100}vw;top:-20px;background:${[...CORES, '#fff'][i % 7]}`;
-    document.body.append(p);
+    onde.append(p);
     p.animate([{ transform: 'none' }, { transform: `translate(${Math.random() * 160 - 80}px,110vh) rotate(${Math.random() * 900}deg)` }],
       { duration: 1500 + Math.random() * 1300, delay: Math.random() * 300, easing: 'cubic-bezier(.3,.2,.7,1)', fill: 'both' }).onfinish = () => p.remove();
   }
 }
 
 /* nada é excluído sem passar por aqui; o foco começa em Cancelar */
-function confirma(titulo, texto, sim) {
+function confirma(titulo, texto, sim, rotulo = 'Excluir') {
   $('confTitulo').textContent = titulo;
   $('confTexto').textContent = texto;
+  $('confSim').textContent = rotulo;
+  $('confSim').classList.toggle('perigo', rotulo === 'Excluir');
   $('confSim').onclick = () => { $('confirma').close(); sim(); };
   $('confirma').showModal();
   $('confNao').focus();
@@ -133,8 +304,8 @@ function criaGrupo() {
 }
 $('novoGrupo').onclick = criaGrupo;
 $('paginas').addEventListener('input', e => {
-  d.grupos.find(g => g.id === e.target.closest('.pag').dataset.lista).titulo = e.target.value;
-  grava();
+  const g = d.grupos.find(g => g.id === e.target.closest('.pag').dataset.lista);
+  if (g) { g.titulo = e.target.value; grava(); }
 });
 $('paginas').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
 $('paginas').addEventListener('click', e => {
@@ -142,6 +313,7 @@ $('paginas').addEventListener('click', e => {
   const id = e.target.closest('[data-apaga]')?.dataset.apaga;
   if (!id) return;
   const g = d.grupos.find(g => g.id === id), q = da(id).length;
+  if (!g) return mostra();
   confirma(`Excluir o grupo ${g.titulo || 'sem título'}?`,
     q ? `${q === 1 ? 'A figurinha dele volta' : `As ${q} figurinhas dele voltam`} para as soltas, com as explicações.` : 'Ele está vazio.', () => {
       const antes = JSON.stringify(d);
@@ -155,6 +327,7 @@ $('paginas').addEventListener('click', e => {
 /* ---------- janela da explicação ---------- */
 function abre(id) {
   const t = aberto = d.topicos.find(t => t.id === id);
+  if (!t) return mostra();
   $('arte').innerHTML = arte(t.n);
   $('arte').classList.toggle('opaca', !t.feito);
   $('estado').textContent = t.feito ? 'Explicada. Releia e melhore quando quiser.' : 'Escreva a sua explicação para dar cor a esta figurinha.';
@@ -162,11 +335,17 @@ function abre(id) {
   $('texto').value = t.texto;
   $('grupo').innerHTML = '<option value="">Figurinhas soltas</option>' + d.grupos.map(g => `<option value="${esc(g.id)}">${esc(g.titulo || 'Grupo sem título')}</option>`).join('');
   $('grupo').value = t.g;
+  $('texto').style.height = '';
   $('janela').showModal();
-  $('texto').focus();
+  cresce();
+  $('janela').scrollTop = 0;
+  /* no celular, abrir para reler não levanta o teclado */
+  if (t.texto && matchMedia('(pointer:coarse)').matches) $('janela').firstElementChild.focus(); else $('texto').focus();
 }
+/* no celular o campo cresce com o texto, para ler tudo rolando a tela */
+const cresce = () => { const x = $('texto'); if (innerWidth <= 620 && x.scrollHeight > x.clientHeight) x.style.height = x.scrollHeight + 4 + 'px'; };
 /* o que foi digitado é guardado na hora: fechar nunca perde texto */
-$('texto').oninput = () => { aberto.texto = $('texto').value; if (!aberto.texto.trim()) aberto.feito = false; grava(); };
+$('texto').oninput = () => { cresce(); aberto.texto = $('texto').value; if (!aberto.texto.trim()) aberto.feito = false; grava(); };
 $('nome').oninput = () => { aberto.nome = $('nome').value.replace(/\s+/g, ' ').trim() || aberto.nome; grava(); };
 $('nome').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('texto').focus(); } };
 $('grupo').onchange = () => { aberto.g = $('grupo').value; grava(); };
@@ -298,6 +477,7 @@ function tranca() {
     ? 'Escolha 4 dígitos. Não dá para recuperar a senha: se você esquecer, as anotações se perdem.'
     : 'Digite seus 4 dígitos para abrir.';
   $('esqueci').hidden = novo;
+  $('tenho').hidden = !novo || !!convite;
   $('pin').focus();
 }
 async function entra() {
@@ -311,7 +491,7 @@ async function entra() {
     ocupado = true; recado('Abrindo...');
     try {
       const k = await criaChave(pin, g.sal, g.voltas);
-      d = await decifra(k, g);
+      recebe(await decifra(k, g));
       chave = k; cofre = { v: 2, sal: g.sal, voltas: g.voltas };
     } catch {
       t.erros++;
@@ -325,7 +505,7 @@ async function entra() {
     if (!primeiro) { primeiro = pin; $('trancaTitulo').textContent = 'Repita a senha'; return recado(''); }
     if (primeiro !== pin) { primeiro = ''; tranca(); return recado('As senhas não bateram. Comece de novo.'); }
     ocupado = true; recado('Trancando suas anotações...');
-    d = g?.topicos ? g : vazio(); /* o que já existia sem senha é mantido e passa a ficar cifrado */
+    recebe(g?.topicos ? g : vazio()); /* o que já existia sem senha é mantido e passa a ficar cifrado */
     cofre = { v: 2, sal: b64(crypto.getRandomValues(new Uint8Array(16))), voltas: VOLTAS };
     chave = await criaChave(pin, cofre.sal, VOLTAS);
     if (!await grava()) { chave = null; primeiro = ''; ocupado = false; return recado('Este navegador não deixou salvar.'); }
@@ -335,6 +515,9 @@ async function entra() {
   document.querySelector('.tudo').hidden = false;
   mostra();
   mexeu();
+  mostraEstado();
+  if (convite) { if (await conecta(convite)) avisa('Conectado. Este aparelho agora salva no servidor.'); convite = null; }
+  else sincroniza(true);
 }
 $('pin').oninput = () => { $('pin').value = $('pin').value.replace(/\D/g, ''); entra(); };
 $('entra').onsubmit = e => { e.preventDefault(); entra(); };
@@ -346,7 +529,10 @@ $('apaga').onclick = () => confirma('Apagar o álbum inteiro?', 'Todos os tópic
   () => { localStorage.removeItem(CHAVE); localStorage.removeItem(TENTATIVAS); location.reload(); });
 
 /* tranca no botão ou depois de 10 minutos parado; recarregar limpa a chave e os textos da memória */
-const fecha = async () => { await fila; location.reload(); };
+const fecha = async () => {
+  if (timer) await Promise.race([sincroniza(), new Promise(ok => setTimeout(ok, 3000))]);
+  await fila; location.reload();
+};
 let ultimo = 0;
 const mexeu = () => { ultimo = Date.now(); };
 $('bloqueia').onclick = fecha;
@@ -360,8 +546,257 @@ addEventListener('storage', async e => {
   if (e.key !== CHAVE) return;
   if (!chave) return location.reload();
   if (aberto || a) return;
-  try { d = await decifra(chave, guardado()); mostra(); } catch { location.reload(); }
+  try { recebe(await decifra(chave, guardado())); mostra(); } catch { location.reload(); }
 });
+
+/* ---------- conectar aparelhos ---------- */
+const linkDoAlbum = c => `${location.origin}${location.pathname}#conectar=${c.host}/${c.segredo}`;
+const copia = async (botao, texto) => {
+  try { await navigator.clipboard.writeText(texto); botao.textContent = 'Copiado'; } catch { prompt('Copie:', texto); }
+};
+let convite = leCodigo(location.hash);
+if (convite) history.replaceState(null, '', location.pathname); /* o código não fica no endereço */
+addEventListener('hashchange', () => { if (leCodigo(location.hash)) location.reload(); });
+
+$('tenho').onclick = () => { $('tenho').hidden = true; $('entra').hidden = true; $('recebeCodigo').hidden = false; $('codigo').focus(); };
+$('recebeCodigo').onsubmit = e => {
+  e.preventDefault();
+  convite = leCodigo($('codigo').value);
+  if (!convite) return recado('Esse código não parece completo. Copie de novo no outro aparelho.');
+  $('recebeCodigo').hidden = true; $('entra').hidden = false;
+  tranca(); recado('Código recebido. Agora crie a senha deste aparelho.');
+};
+$('conecta').onclick = async () => {
+  const ligado = sinc && estado !== 'codigo';
+  $('comCodigo').hidden = !ligado; $('semCodigo').hidden = ligado;
+  $('conexao').showModal();
+  if (!ligado) return;
+  const link = linkDoAlbum(sinc);
+  $('copiaLink').textContent = 'Copiar link';
+  $('copiaLink').onclick = () => copia($('copiaLink'), link);
+  if (!window.qrcode) await new Promise((ok, erro) => { const x = document.createElement('script'); x.src = 'qrcode.js'; x.onload = ok; x.onerror = erro; document.head.append(x); }).catch(() => {});
+  if (!window.qrcode) return;
+  const q = qrcode(0, 'M');
+  q.addData(link); q.make();
+  let p = '';
+  for (let y = 0; y < q.getModuleCount(); y++) for (let x = 0; x < q.getModuleCount(); x++) if (q.isDark(y, x)) p += `M${x + 4} ${y + 4}h1v1h-1z`;
+  const t = q.getModuleCount() + 8;
+  $('qr').innerHTML = `<svg viewBox="0 0 ${t} ${t}" role="img" aria-label="QR code para abrir o álbum em outro aparelho" shape-rendering="crispEdges"><path d="${p}"/></svg>`;
+};
+$('conexao').onclose = () => { $('qr').textContent = ''; };
+$('semCodigo').onsubmit = async e => {
+  e.preventDefault();
+  const c = leCodigo($('codigo2').value);
+  if (!c) return $('erroCodigo').textContent = 'Esse código não parece completo.';
+  $('erroCodigo').textContent = 'Conectando...';
+  const ok = await conecta(c);
+  $('erroCodigo').textContent = ok ? '' : 'Não conectou. Confira o código e tente de novo.';
+  if (ok) { $('codigo2').value = ''; $('conexao').close(); avisa('Conectado. Este aparelho agora salva no servidor.'); }
+};
+$('fechaConexao').onclick = () => $('conexao').close();
+
+/* ---------- exportar e importar ---------- */
+$('exporta').onclick = async () => {
+  const f = t => ({ id: t.id, numero: t.n, topico: t.nome, explicacao: t.texto, explicada: t.feito });
+  const arq = {
+    formato: 'album-de-estudos', versao: 1, exportadoEm: new Date().toISOString(),
+    instrucoes: 'Para atualizar: corrija topico e explicacao e mantenha os id. Figurinha ou grupo sem id entra como novo. O que não estiver no arquivo continua no álbum.',
+    grupos: d.grupos.map(g => ({ id: g.id, titulo: g.titulo, figurinhas: da(g.id).map(f) })),
+    soltas: da('').map(f)
+  };
+  const arquivo = new File([JSON.stringify(arq, null, 2)], `album-de-estudos-${hoje()}.json`, { type: 'application/json' });
+  /* no iPhone abre o menu de compartilhar: dá para salvar em Arquivos ou mandar direto para outro app */
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [arquivo] })) {
+    try { return await navigator.share({ files: [arquivo] }); } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const l = document.createElement('a');
+  l.href = URL.createObjectURL(arquivo); l.download = arquivo.name;
+  document.body.append(l); l.click(); l.remove();
+  setTimeout(() => URL.revokeObjectURL(l.href), 60000);
+};
+const junto = (t, q) => typeof t === 'string' ? t.replace(/\s+/g, ' ').trim().slice(0, q) : '';
+const igual = (x, y) => x.toLocaleLowerCase() === y.toLocaleLowerCase();
+/* monta o álbum atualizado numa cópia; nada muda antes da confirmação */
+function planeja(arq) {
+  if (arq?.formato !== 'album-de-estudos' || !Array.isArray(arq.grupos)) throw 0;
+  const novo = structuredClone(d), c = { mudou: 0, nova: 0, mantida: 0, grupo: 0 }, vistos = new Set();
+  const quando = Date.parse(arq.exportadoEm) || Infinity;
+  const acha = (lista, o, campo, nome) => {
+    const x = lista.find(i => i.id === o.id) || (!o.id && nome && lista.find(i => igual(i[campo], nome)));
+    return x && !vistos.has(x.id) ? x : null;
+  };
+  const novoId = (o, lista) => typeof o.id === 'string' && /^[\w-]{1,64}$/.test(o.id) && !lista.some(i => i.id === o.id) ? o.id : crypto.randomUUID();
+  const figurinhas = (lista, g) => {
+    for (const f of Array.isArray(lista) ? lista : []) {
+      const nome = junto(f?.topico, 140), texto = typeof f?.explicacao === 'string' ? f.explicacao.slice(0, 50000) : '';
+      if (!nome) continue;
+      const feito = !!texto.trim() && f.explicada !== false;
+      const t = acha(novo.topicos, f, 'nome', nome);
+      if (!t) {
+        const n = { id: novoId(f, novo.topicos), n: novo.n++, nome, texto, feito, g };
+        novo.topicos.push(n); vistos.add(n.id); c.nova++;
+        continue;
+      }
+      vistos.add(t.id);
+      const antes = conteudo(t) + t.g;
+      /* o que você mexeu no álbum depois de exportar não é sobrescrito */
+      if ((t.mt || 0) <= quando) Object.assign(t, { nome, texto, feito });
+      else if (conteudo(t) !== conteudo({ nome, texto, feito })) c.mantida++;
+      if ((t.m || 0) <= quando) t.g = g;
+      if (antes !== conteudo(t) + t.g) c.mudou++;
+    }
+  };
+  for (const x of arq.grupos) {
+    const titulo = junto(x?.titulo, 60);
+    let g = acha(novo.grupos, x || {}, 'titulo', titulo);
+    if (!g) { g = { id: novoId(x || {}, novo.grupos), titulo }; novo.grupos.push(g); c.grupo++; }
+    else if ((g.m || 0) <= quando && g.titulo !== titulo) { g.titulo = titulo; c.grupo++; }
+    vistos.add(g.id);
+    figurinhas(x?.figurinhas, g.id);
+  }
+  figurinhas(arq.soltas, '');
+  return { novo, c };
+}
+$('importa').onclick = () => $('arquivo').click();
+$('arquivo').onchange = async () => {
+  const arq = $('arquivo').files[0];
+  $('arquivo').value = '';
+  if (!arq) return;
+  let p;
+  try { if (arq.size > 5e6) throw 0; p = planeja(JSON.parse(await arq.text())); }
+  catch { return avisa('Este arquivo não é um álbum exportado por aqui.'); }
+  const { mudou, nova, mantida, grupo } = p.c, um = (q, s, pl) => q && `${q} ${q === 1 ? s : pl}`;
+  const partes = [um(mudou, 'figurinha atualizada', 'figurinhas atualizadas'), um(nova, 'figurinha nova', 'figurinhas novas'), um(grupo, 'grupo novo ou renomeado', 'grupos novos ou renomeados')].filter(Boolean);
+  const nota = mantida ? ` ${mantida === 1 ? '1 figurinha fica' : `${mantida} figurinhas ficam`} com o texto do álbum, porque você editou depois de exportar.` : '';
+  if (!partes.length) return avisa('Nada para atualizar: o álbum já está igual ao arquivo.' + nota);
+  const texto = JSON.stringify(d);
+  confirma('Atualizar o álbum?', `${partes.join(', ')}.${nota} Nada é apagado.`, () => {
+    if (JSON.stringify(d) !== texto) return avisa('O álbum mudou enquanto isso. Importe de novo.');
+    d = p.novo;
+    grava(); mostra(); festa(40);
+    avisa('Álbum atualizado.', texto);
+  }, 'Atualizar');
+};
+
+/* ---------- stories ---------- */
+const POR_DIA = 10;
+const hoje = (q = Date.now()) => new Date(q).toLocaleDateString('sv');
+const vistaHoje = t => !!t.v && hoje(t.v) === hoje();
+const explicadas = () => d.topicos.filter(t => t.feito);
+/* as do dia: as que você não vê há mais tempo, até completar 10 */
+function doDia() {
+  const todas = explicadas(), vistas = todas.filter(vistaHoje), meta = Math.min(POR_DIA, todas.length);
+  const resto = todas.filter(t => !vistaHoje(t)).sort((x, y) => (x.v || 0) - (y.v || 0)).slice(0, Math.max(0, meta - vistas.length));
+  return { resto, vistas };
+}
+function mostraStories() {
+  const { resto, vistas } = doDia();
+  const anel = (chave, nome, t, visto) => `<button class="anel${visto ? ' visto' : ''}" data-story="${esc(chave)}"><span>${arte(t.n)}</span>${esc(nome)}</button>`;
+  $('aneis').innerHTML = (resto.length || vistas.length ? anel('hoje', 'Hoje', resto[0] || vistas[0], !resto.length) : '')
+    + d.grupos.map(g => [g, da(g.id).filter(t => t.feito)]).filter(([, ts]) => ts.length)
+      .map(([g, ts]) => anel(g.id, g.titulo || 'Sem título', ts[0], ts.every(vistaHoje))).join('');
+  $('aneis').hidden = !$('aneis').innerHTML;
+  const r = d.ritmo, vale = r && (r.dia === hoje() || r.dia === hoje(Date.now() - 864e5));
+  $('ritmo').hidden = !vale;
+  $('ritmo').textContent = vale ? `${r.seq} ${r.seq === 1 ? 'dia' : 'dias seguidos'} de revisão` : '';
+}
+let st = null; /* { ids, i, anim, parado } */
+$('aneis').onclick = e => {
+  const k = e.target.closest('[data-story]')?.dataset.story;
+  if (!k) return;
+  const { resto, vistas } = doDia();
+  const ts = k === 'hoje' ? (resto.length ? resto : vistas) : da(k).filter(t => t.feito);
+  if (!ts.length) return mostra();
+  const nova = ts.findIndex(t => !vistaHoje(t));
+  st = { ids: ts.map(t => t.id), i: 0, faltava: resto.length > 0 };
+  $('stNome').textContent = k === 'hoje' ? 'Hoje' : d.grupos.find(g => g.id === k)?.titulo || 'Sem título';
+  $('segs').innerHTML = ts.map(() => '<i><b></b></i>').join('');
+  $('stories').showModal();
+  passaPara(Math.max(0, nova));
+};
+function passaPara(i) {
+  if (!st) return;
+  st.anim?.cancel();
+  const fim = i >= st.ids.length;
+  st.i = i = Math.max(0, i);
+  [...$('segs').children].forEach((s, k) => s.classList.toggle('cheio', k < i));
+  $('stArte').hidden = $('stEdita').hidden = $('stPausa').hidden = fim;
+  $('stCarta').classList.toggle('fim', fim);
+  if (fim) return acabou();
+  const t = d.topicos.find(t => t.id === st.ids[i]);
+  if (!t) return passaPara(i + 1);
+  $('stArte').innerHTML = arte(t.n);
+  $('stArte').firstElementChild.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+  $('stTitulo').textContent = t.nome;
+  $('stTexto').textContent = t.texto;
+  $('stCarta').scrollTop = 0;
+  t.v = Date.now();
+  mexeu();
+  /* tempo de leitura: perto de 160 palavras por minuto */
+  const dura = Math.min(90000, Math.max(6000, 2500 + t.texto.split(/\s+/).length * 375));
+  st.anim = $('segs').children[i].firstElementChild.animate([{ width: '0%' }, { width: '100%' }], { duration: dura });
+  st.anim.onfinish = () => { $('segs').children[i].classList.add('cheio'); passaPara(i + 1); };
+  para(calmo.matches);
+}
+function para(sim) {
+  if (!st?.anim) return;
+  st.parado = sim;
+  if (sim) st.anim.pause(); else st.anim.play();
+  $('stPausa').textContent = sim ? 'Continuar' : 'Pausar';
+}
+function acabou() {
+  const completou = st.faltava && !doDia().resto.length, r = d.ritmo;
+  if (completou && r?.dia !== hoje()) d.ritmo = { dia: hoje(), seq: r?.dia === hoje(Date.now() - 864e5) ? r.seq + 1 : 1 };
+  const seq = d.ritmo?.seq || 1;
+  $('stTitulo').textContent = completou ? 'Revisão de hoje feita!' : 'Você viu todas!';
+  $('stTexto').textContent = completou ? `${seq === 1 ? 'Primeiro dia da sequência.' : `${seq} dias seguidos.`} Amanhã tem outras figurinhas esperando.` : 'Toque para voltar ao álbum.';
+  st.anim = null;
+  if (completou) festa(70, $('stories'));
+  st.faltava = false;
+}
+const anda = q => { if (st.i + q > st.ids.length) $('stories').close(); else passaPara(st.i + q); };
+$('stories').onclose = () => {
+  st?.anim?.cancel(); st = null;
+  persiste(); agenda(); mostra();
+};
+$('stX').onclick = () => $('stories').close();
+$('stAnt').onclick = () => anda(-1);
+$('stProx').onclick = () => anda(1);
+$('stPausa').onclick = () => para(!st.parado);
+$('stEdita').onclick = () => { const id = st.ids[st.i]; $('stories').close(); abre(id); };
+$('stories').onkeydown = e => {
+  if (e.key === 'ArrowRight') anda(1);
+  if (e.key === 'ArrowLeft') anda(-1);
+};
+/* toque na direita avança, na esquerda volta; segurar pausa; puxar para baixo fecha; rolar o texto pausa */
+let dedo = null, toque = false;
+$('stCarta').onpointerdown = e => { if (!e.button) { dedo = { x: e.clientX, y: e.clientY, h: Date.now(), topo: $('stCarta').scrollTop, parado: st.parado }; st.anim?.pause(); } };
+$('stCarta').onpointerup = e => {
+  if (!dedo || !st) return;
+  const { x, y, h, parado } = dedo;
+  dedo = null;
+  toque = Date.now() - h < 300 && Math.hypot(e.clientX - x, e.clientY - y) < 10;
+  para(parado);
+};
+$('stCarta').onclick = e => {
+  if (!toque || !st) return;
+  toque = false;
+  const r = $('stCarta').getBoundingClientRect();
+  anda(e.clientX < r.left + r.width * .3 ? -1 : 1);
+};
+$('stCarta').onpointercancel = () => { const p = dedo?.parado; dedo = null; if (st) para(p); };
+$('stCarta').onscroll = () => { if ($('stCarta').scrollTop > 4 && st && !st.parado) para(true); };
+let puxao = null;
+$('stories').addEventListener('touchstart', e => { puxao = $('stCarta').scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+$('stories').addEventListener('touchend', e => { if (puxao !== null && e.changedTouches[0].clientY - puxao > 110) { dedo = null; $('stories').close(); } }, { passive: true });
+
 /* não abre dentro de outro site (evita cliques enganados) */
-if (top === self) tranca(); else document.body.replaceChildren();
+if (top !== self) document.body.replaceChildren();
+/* no Safari do iPhone, o app da Tela de Início tem memória própria: o código precisa ser colado lá dentro */
+else if (convite && navigator.standalone === false && !guardado()) {
+  const c = convite;
+  $('tranca').hidden = true; $('iphone').hidden = false;
+  $('copiaCodigo').onclick = () => copia($('copiaCodigo'), `${c.host}/${c.segredo}`);
+  $('aquiMesmo').onclick = () => { $('iphone').hidden = true; $('tranca').hidden = false; tranca(); };
+} else tranca();
 }

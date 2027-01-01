@@ -6,10 +6,29 @@ Site estático (HTML, CSS e JavaScript puros, sem dependências) para estudar os
 - Clique na figurinha para escrever a sua explicação. Ao salvar, ela ganha cor.
 - Crie grupos com título e arraste as figurinhas para dentro (no celular, segure e arraste).
 
-Tudo o que você escreve fica salvo só no seu navegador (`localStorage`), nada vai para o repositório.
+- **Stories:** os círculos no topo passam as figurinhas explicadas em tela cheia. "Hoje" traz até 10 por dia, começando pelas que você não vê há mais tempo.
+- **Exportar e importar JSON:** o arquivo traz grupos, figurinhas e explicações. Ao importar, as figurinhas são atualizadas pelo `id`; o que não estiver no arquivo continua no álbum, e o que você editou depois de exportar não é sobrescrito.
 
-As anotações são cifradas com uma senha de 4 dígitos (PBKDF2 + AES-GCM), criada no primeiro acesso. A senha não é guardada e não pode ser recuperada. Quatro dígitos barram quem pega o seu computador para olhar, mas não alguém técnico que copie os dados do navegador e teste as 10 mil combinações.
+## Onde ficam as anotações
 
-A página só carrega arquivos deste repositório (Content Security Policy) e não faz nenhuma chamada para outros sites.
+No navegador, cifradas com a senha de 4 dígitos (PBKDF2 + AES-GCM). A senha não é guardada e não pode ser recuperada. Quatro dígitos barram quem pega o seu aparelho para olhar, mas não alguém técnico que copie os dados do navegador e teste as 10 mil combinações.
 
-Fontes: Bowlby One e Figtree, ambas sob a licença SIL Open Font License 1.1.
+Se o álbum estiver conectado a um servidor, uma cópia cifrada também vai para lá. Essa cópia usa um código aleatório de 256 bits, não a senha de 4 dígitos. O servidor guarda só um resumo para conferir o acesso: ele não tem como ler as anotações. Nada disso vai para este repositório.
+
+## Servidor
+
+`servidor/servidor.py` usa só a biblioteca padrão do Python e guarda um arquivo. Fica atrás do nginx, com HTTPS e limite de requisições. Memória máxima: 64 MB. Para instalar ou atualizar em uma VPS Ubuntu da Hostinger:
+
+```
+curl -fsSL https://raw.githubusercontent.com/SolracSiul/album-de-estudos/main/servidor/instalar.sh | sudo bash -s -- NOME.hstgr.cloud
+```
+
+O instalador não altera nada se outro programa já usar as portas 80 ou 443. Para trocar o código de acesso, acrescente `--novo-codigo` no fim; cada aparelho precisa conectar de novo.
+
+Para remover: `systemctl disable --now album && rm /etc/nginx/sites-enabled/album && systemctl reload nginx`.
+
+## Segurança da página
+
+Só roda código deste repositório (Content Security Policy) e só conversa com o seu servidor.
+
+Fontes: Bowlby One e Figtree (SIL Open Font License 1.1). QR code: qrcode-generator, de Kazuhiko Arase (MIT).
