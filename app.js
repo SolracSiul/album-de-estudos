@@ -549,6 +549,28 @@ addEventListener('storage', async e => {
   try { recebe(await decifra(chave, guardado())); mostra(); } catch { location.reload(); }
 });
 
+/* ---------- versão nova ---------- */
+/* o app da Tela de Início volta da memória sem recarregar; ao abrir, confere se o site mudou e recarrega sozinho */
+const versoes = t => (t.match(/[\w-]+\.(js|css)\?v=\d+/g) || []).sort().join();
+const atual = versoes([...document.querySelectorAll('script[src],link[href]')].map(x => x.getAttribute('src') || x.getAttribute('href')).join(' '));
+let conferido = 0;
+async function atualiza() {
+  if (top !== self || Date.now() - conferido < 60000) return;
+  conferido = Date.now();
+  try {
+    const r = await fetch(location.pathname, { cache: 'reload', signal: AbortSignal.timeout(10000) });
+    const nova = r.ok && versoes(await r.text());
+    /* uma tentativa por versão, para nunca ficar recarregando em círculo */
+    if (!nova || nova === atual || sessionStorage.getItem('versao') === nova) return;
+    /* no meio de uma leitura, escrita ou senha, espera a próxima abertura */
+    if (document.querySelector('dialog[open]') || a || ocupado || $('pin').value || primeiro && !chave || convite || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) && document.activeElement.value) { conferido = 0; return; }
+    sessionStorage.setItem('versao', nova);
+    await fecha();
+  } catch { /* sem internet: fica com a versão que tem */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') atualiza(); });
+addEventListener('pageshow', atualiza);
+
 /* ---------- conectar aparelhos ---------- */
 const linkDoAlbum = c => `${location.origin}${location.pathname}#conectar=${c.host}/${c.segredo}`;
 const copia = async (botao, texto) => {
@@ -722,10 +744,10 @@ function abreAnel(k, onde) {
   return true;
 }
 const nomeDo = k => d.grupos.find(g => g.id === k)?.titulo || 'Sem título';
-/* vizinho na ordem do álbum; depois de "Hoje" vem o primeiro grupo que ainda tem figurinha não vista */
+/* vizinho na ordem do álbum; depois de "Hoje" vem o primeiro grupo com figurinha não vista ou, se já viu tudo, o primeiro do álbum */
 function vizinho(q) {
   const gs = d.grupos.map(g => g.id).filter(id => da(id).some(t => t.feito));
-  if (st.k === 'hoje') return q > 0 ? gs.find(id => da(id).some(t => t.feito && !vistaHoje(t))) : undefined;
+  if (st.k === 'hoje') return q > 0 ? gs.find(id => da(id).some(t => t.feito && !vistaHoje(t))) || gs[0] : undefined;
   return gs[gs.indexOf(st.k) + q];
 }
 function passaPara(i) {
